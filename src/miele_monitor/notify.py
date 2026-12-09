@@ -153,3 +153,4 @@ class TelegramClient:
 
     async def get_me(self) -> dict[str, Any]:
         return await self.call("getMe")
+

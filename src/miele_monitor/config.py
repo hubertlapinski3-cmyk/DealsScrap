@@ -51,12 +51,23 @@ class SourceConfig:
         return self.extra.get(key, default)
 
 
+UNKNOWN_YEAR_MODES = ("instant", "digest", "off")
+
+
 @dataclass
 class Alerts:
     price_drop_min_pct: float
     deal_threshold_pct: float
     quiet_hours: Any
     heartbeat_time: str
+    unknown_year_mode: str = "instant"
+    digest_hours: float = 3.0
+
+
+@dataclass
+class YearConfig:
+    legacy_codes_too_old: bool = True
+    eprel_enabled: bool = False
 
 
 @dataclass
@@ -68,6 +79,7 @@ class Config:
     alerts: Alerts
     timezone: str
     data_dir: Path = Path("data")
+    year: YearConfig = field(default_factory=YearConfig)
 
     def enabled_types(self) -> list[str]:
         return [t for t in APPLIANCE_TYPES if self.categories.get(t)]
@@ -159,11 +171,23 @@ def parse_config(raw: dict[str, Any]) -> Config:
     hb = str(a.get("heartbeat_time", "09:00"))
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hb):
         raise ConfigError(f"alerts.heartbeat_time must be HH:MM, got {hb!r}")
+    mode = str(a.get("unknown_year_mode", "instant"))
+    if mode not in UNKNOWN_YEAR_MODES:
+        raise ConfigError(f"alerts.unknown_year_mode must be one of {UNKNOWN_YEAR_MODES}, got {mode!r}")
     alerts = Alerts(
         price_drop_min_pct=_num(a.get("price_drop_min_pct", 10), "alerts.price_drop_min_pct", 0),
         deal_threshold_pct=_num(a.get("deal_threshold_pct", 75), "alerts.deal_threshold_pct", 0),
         quiet_hours=a.get("quiet_hours"),
         heartbeat_time=hb,
+        unknown_year_mode=mode,
+        digest_hours=_num(a.get("digest_hours", 3), "alerts.digest_hours", 0.25),
+    )
+
+    y = raw.get("year") or {}
+    ys = raw.get("year_sources") or {}
+    year_cfg = YearConfig(
+        legacy_codes_too_old=_bool(y.get("legacy_codes_too_old", True), "year.legacy_codes_too_old"),
+        eprel_enabled=_bool((ys.get("eprel") or {}).get("enabled", False), "year_sources.eprel.enabled"),
     )
 
     tz = str(raw.get("timezone", "Europe/Brussels"))
@@ -174,7 +198,7 @@ def parse_config(raw: dict[str, Any]) -> Config:
     except Exception as e:  # noqa: BLE001
         raise ConfigError(f"unknown timezone {tz!r}") from e
 
-    return Config(location, categories, filters, sources, alerts, tz, Path(raw.get("data_dir", "data")))
+    return Config(location, categories, filters, sources, alerts, tz, Path(raw.get("data_dir", "data")), year_cfg)
 
 
 def load_config(path: str | Path = "config.yaml") -> Config:

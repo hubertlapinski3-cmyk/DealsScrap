@@ -24,4 +24,10 @@ alerts:
   deal_threshold_pct: 75
   quiet_hours: null
   heartbeat_time: "09:00"
+  unknown_year_mode: instant   # instant | digest | off
+  digest_hours: 3
+year:
+  legacy_codes_too_old: true   # W/T + 4 digits, Novotronic, Softtronic, Navitronic -> too_old (laundry only)
+year_sources:
+  eprel: {enabled: false}      # stub; needs EPREL_API_KEY in .env, see README
 timezone: Europe/Brussels
