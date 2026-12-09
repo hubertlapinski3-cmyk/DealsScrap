@@ -1,0 +1,27 @@
+location:
+  postcode: "1000"
+  lat: 50.8503
+  lon: 4.3517
+  max_distance_km: 60
+categories:
+  washer: true
+  dryer: true
+  washer_dryer: true
+  fridge: true
+  freezer: true
+  wine_cooler: false
+filters:
+  max_price_eur: {washer: 900, dryer: 900, washer_dryer: 1200, fridge: 1500, freezer: 900}
+  min_price_eur: 30
+  min_year: 2019
+  send_unknown_year: true
+  exclude_words: [defect, kapot, "voor onderdelen", onderdelen, "pour pièces", "en panne", "hors service", "niet werkend", "ne fonctionne pas", gezocht, recherche, "te koop gevraagd"]
+sources:
+  tweedehands: {enabled: true, interval_min: 10, jitter_sec: 120, skip_commercial: true, detail_fetch_cap: 10, playwright_fallback: false}
+  facebook: {enabled: false, interval_min: 45, jitter_sec: 600, city_slug: "brussels", radius_km: 60}
+alerts:
+  price_drop_min_pct: 10
+  deal_threshold_pct: 75
+  quiet_hours: null
+  heartbeat_time: "09:00"
+timezone: Europe/Brussels

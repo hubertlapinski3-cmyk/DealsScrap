@@ -1,0 +1,8 @@
+.env
+data/
+fb_profile/
+__pycache__/
+*.log
+.venv/
+*.egg-info/
+.pytest_cache/
