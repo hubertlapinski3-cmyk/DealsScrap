@@ -1,0 +1,96 @@
+# Miele model code -> manufacture year range.
+#
+# Rules enforced by year.parse_model_table (and tests/test_models_yaml.py):
+#   - verified: true needs an https source_url that states the launch (year_min) or end (year_max).
+#   - verified: false entries must have year_min: null and year_max: null; they only record what
+#     a source does say (note) and never change a listing's year status.
+#   - pattern is an exact normalised code ("WWD320") or a prefix ending in "*" ("WWD*").
+#     Prefix entries cover a model family; do not assume a whole family shares a launch year.
+#
+# State on 2026-12-09: every entry is verified: false. miele.de, m.miele.de, mieleusa.com and
+# miele.co.jp refuse automated fetches (HTTP 403) from the build environment, and the EU EPREL
+# database API refuses unauthenticated calls, so no launch date could be read first-hand.
+# The notes below come from search-engine summaries of the linked pages and are NOT verified.
+# To verify an entry: open source_url (or the model's EPREL page, field "On-market start date")
+# in a browser, then set verified: true and the years you read there.
+
+models:
+  # ---- washing machines, W1
+  - pattern: "WWD320"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://m.miele.de/media/ex/ce/presseartikel/2020/2020-059-miele-washing-machine-winner-with-german-consumer-watchdog-stiftung-warentest-01.pdf"
+    verified: false
+    note: "2020 press release (Stiftung Warentest winner): on the market by 2020; launch date not stated. Said to be technically identical to WCD330, WED335, WSD323."
+  - pattern: "WCD330"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://m.miele.de/media/ex/ce/presseartikel/2020/2020-059-miele-washing-machine-winner-with-german-consumer-watchdog-stiftung-warentest-01.pdf"
+    verified: false
+    note: "Named as identical to WWD320 in the 2020 release; on the market by 2020."
+  - pattern: "WED335"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://m.miele.de/media/ex/ce/presseartikel/2020/2020-059-miele-washing-machine-winner-with-german-consumer-watchdog-stiftung-warentest-01.pdf"
+    verified: false
+    note: "Named as identical to WWD320 in the 2020 release; on the market by 2020."
+  - pattern: "WSD323"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://m.miele.de/media/ex/ce/presseartikel/2020/2020-059-miele-washing-machine-winner-with-german-consumer-watchdog-stiftung-warentest-01.pdf"
+    verified: false
+    note: "Named as identical to WWD320 in the 2020 release; on the market by 2020."
+  - pattern: "WCI660"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://miele.co.jp/media/ex/jp/press/20190613_PR_Miele_WCI660_TCJ680.pdf"
+    verified: false
+    note: "Japanese release dated 2019-06-13: on sale in Japan from 1 July 2019. The European launch may be earlier."
+  - pattern: "WCR870"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://www.digitec.ch/en/s1/product/miele-wcr870-wps-9-kg-right-washing-machine-20052292"
+    verified: false
+    note: "A retailer lists a release date of 2022-03-17 (retailer listing date, not necessarily launch)."
+  - pattern: "WCR860"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://www.miele.de/product/10931210/w1-waschmaschine-frontlader-wcr860wps-pwash2-0undtdosxlundwifi-lotosweiss"
+    verified: false
+    note: "Miele lists it as no longer available; launch date not stated."
+  - pattern: "WK*"
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://www.miele.de/en/m/miele-unveils-surely-the-best-washing-machine-of-all-times-at-ifa-2447.htm"
+    verified: false
+    note: "W1 series presented at IFA 2014. That WK* codes (WKB, WKF, WKG, WKH, WKR) are the first W1 generation is an assumption, not sourced."
+  # ---- tumble dryers, T1
+  - pattern: "TCJ680"
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://miele.co.jp/media/ex/jp/press/20190613_PR_Miele_WCI660_TCJ680.pdf"
+    verified: false
+    note: "Japanese release dated 2019-06-13 together with WCI660; European launch may be earlier."
+  - pattern: "TWF760"
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://m.miele.de/media/ex/ce/presseartikel/2022/2022-114-more-sustainable-and-climate-friendly-than-ever-before-current-tumble-dryers-from-miele.pdf"
+    verified: false
+    note: "Listed in a 2022 release (161 kWh/year): on sale in 2022; launch date not stated."
+  - pattern: "TWD360"
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://mieleusa.com/e/t1-heat-pump-dryer-twd-360-wp-8kg-lotus-white-11619730-p"
+    verified: false
+    note: "Current US product page; no launch date."

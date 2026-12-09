@@ -1,0 +1,104 @@
+"""Turns raw listings into alert candidates: classification, filters, year evidence."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import date
+
+from miele_monitor.classify import Classification, classify
+from miele_monitor.config import Config
+from miele_monitor.models import PRICE_FREE, PRICE_ON_REQUEST, PRICE_UNKNOWN, Listing
+from miele_monitor.sources import tweedehands
+from miele_monitor.year import TOO_OLD, UNKNOWN, ModelTable, YearResult, detect_year
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Overrides:
+    """Runtime settings from Telegram commands; None means use config.yaml."""
+
+    max_price_eur: dict[str, float] | None = None
+    max_distance_km: float | None = None
+    send_unknown_year: bool | None = None
+
+
+@dataclass
+class Candidate:
+    listing: Listing
+    classification: Classification
+    year: YearResult | None = None
+    dropped: str | None = None
+
+    @property
+    def passes(self) -> bool:
+        return self.dropped is None
+
+
+def _route(listing: Listing) -> tuple[str, str | None, tuple[str, ...] | None]:
+    if listing.source == tweedehands.SOURCE:
+        r = tweedehands.route_category(listing.category_id)
+        return r.kind, r.type, r.allowed
+    return tweedehands.ROUTE_KEYWORDS, None, None
+
+
+def price_filter(listing: Listing, typ: str, cfg: Config, ov: Overrides) -> str | None:
+    if listing.price_type in (PRICE_ON_REQUEST, PRICE_UNKNOWN) or listing.price_eur is None:
+        return None  # no price to judge: skip min/max filters
+    if listing.price_type == PRICE_FREE:
+        return None
+    max_prices = {**cfg.filters.max_price_eur, **(ov.max_price_eur or {})}
+    if listing.price_eur < cfg.filters.min_price_eur:
+        return f"price {listing.price_eur:.0f} < min {cfg.filters.min_price_eur:.0f}"
+    cap = max_prices.get(typ)
+    if cap is not None and listing.price_eur > cap:
+        return f"price {listing.price_eur:.0f} > max {cap:.0f} for {typ}"
+    return None
+
+
+def evaluate(listing: Listing, cfg: Config, models: ModelTable, today: date,
+             ov: Overrides | None = None) -> Candidate:
+    ov = ov or Overrides()
+    kind, rtype, allowed = _route(listing)
+    c = classify(listing, route_kind=kind, route_type=rtype, route_allowed=allowed,
+                 exclude_words=cfg.filters.exclude_words)
+    cand = Candidate(listing, c)
+    log.debug("classify %s:%s path=%s type=%s terms=%s excluded=%s", listing.source, listing.listing_id,
+              c.path, c.type, c.matched_terms, c.excluded_reason)
+    if not c.accepted:
+        cand.dropped = c.excluded_reason or c.path
+        return cand
+    assert c.type is not None
+    if not cfg.categories.get(c.type):
+        cand.dropped = f"type {c.type} disabled"
+        return cand
+    reason = price_filter(listing, c.type, cfg, ov)
+    if reason:
+        cand.dropped = reason
+        return cand
+    max_km = ov.max_distance_km if ov.max_distance_km is not None else cfg.location.max_distance_km
+    if listing.distance_km is not None and listing.distance_km > max_km:
+        cand.dropped = f"distance {listing.distance_km:.0f} km > {max_km:.0f}"
+        return cand
+    return apply_year(cand, cfg, models, today, ov)
+
+
+def apply_year(cand: Candidate, cfg: Config, models: ModelTable, today: date, ov: Overrides | None = None) -> Candidate:
+    ov = ov or Overrides()
+    x = cand.listing
+    posted = x.posted_at.date() if x.posted_at else x.posted_at_approx
+    cand.year = detect_year(x.title, x.description, min_year=cfg.filters.min_year, today=today,
+                            posted=posted, models=models)
+    send_unknown = ov.send_unknown_year if ov.send_unknown_year is not None else cfg.filters.send_unknown_year
+    cand.dropped = None
+    if cand.year.status == TOO_OLD:
+        cand.dropped = f"too old: {cand.year.reason}"
+    elif cand.year.status == UNKNOWN and not send_unknown:
+        cand.dropped = "year unknown"
+    return cand
+
+
+def needs_detail(cand: Candidate) -> bool:
+    return (cand.classification.accepted and cand.year is not None and cand.year.status == UNKNOWN
+            and not cand.listing.detail_fetched)
