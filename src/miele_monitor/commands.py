@@ -1,12 +1,14 @@
 """Telegram command handling. Accepts commands only from TELEGRAM_CHAT_ID.
 
-Pure logic: handle() takes a chat id and the message text and returns the HTML reply (or None
-for ignored messages). The getUpdates long-polling loop that feeds it lives in the service (M5).
+handle() takes a chat id and the message text and returns the HTML reply (or None for ignored
+messages). Commands that need the running service (/runnow, /rescan, /test, /resume of an error
+pause) also queue an action in `actions`, which the service executes after replying.
 Runtime changes persist in the settings and model_overrides tables and override config.yaml.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -18,13 +20,16 @@ from miele_monitor.notify import esc
 from miele_monitor.store import Store
 from miele_monitor.year import ModelKnowledge, ModelTable
 
+log = logging.getLogger(__name__)
+
 HELP = (
     "<b>Commands</b>\n"
-    "/status · /last [n] · /test\n"
-    "/pause [source|all] · /resume [source|all]\n"
+    "/status · /last [n] · /test · /help\n"
+    "/pause [source|all] · /resume [source|all] · /runnow [source]\n"
     "/maxprice &lt;type&gt; &lt;eur&gt; · /radius &lt;km&gt;\n"
-    "/unknown on|off|instant|digest\n"
-    "/setyear &lt;MODEL&gt; &lt;year_min&gt; [year_max] [note] · /delyear &lt;MODEL&gt; · /models"
+    "/unknown instant|digest|off\n"
+    "/setyear &lt;MODEL&gt; &lt;year_min&gt; [year_max] [note] · /delyear &lt;MODEL&gt; · /models\n"
+    "/rescan (alert stored listings of the last 7 days that now pass)"
 )
 
 
@@ -49,7 +54,11 @@ class CommandHandler:
         self.sources = sources
         self.live_status = live_status
         self.now = now
-        self.test_requested = False
+        self.actions: list[tuple[str, list[str]]] = []
+
+    def pop_actions(self) -> list[tuple[str, list[str]]]:
+        a, self.actions = self.actions, []
+        return a
 
     # ------------------------------------------------------------ helpers
 
@@ -67,6 +76,7 @@ class CommandHandler:
 
     def handle(self, chat_id: object, text: str) -> str | None:
         if self.chat_id is None or str(chat_id) != self.chat_id:
+            log.debug("ignored message from chat %s", chat_id)
             return None  # not our chat: ignore silently
         text = (text or "").strip()
         if not text.startswith("/"):
@@ -79,6 +89,7 @@ class CommandHandler:
             "/resume": self.cmd_resume, "/last": self.cmd_last, "/maxprice": self.cmd_maxprice,
             "/radius": self.cmd_radius, "/unknown": self.cmd_unknown, "/test": self.cmd_test,
             "/setyear": self.cmd_setyear, "/delyear": self.cmd_delyear, "/models": self.cmd_models,
+            "/rescan": self.cmd_rescan, "/runnow": self.cmd_runnow,
         }.get(cmd)
         if fn is None:
             return f"Unknown command {esc(cmd)}.\n{HELP}"
@@ -117,10 +128,8 @@ class CommandHandler:
                 ov.append(f"max {t} €{v:.0f}")
         if (r := self.store.get_setting("radius_km")) is not None:
             ov.append(f"radius {r:.0f} km")
-        if (u := self.store.get_setting("send_unknown_year")) is not None:
-            ov.append(f"unknown years {'on' if u else 'off'}")
         if (m := self.store.get_setting("unknown_year_mode")) is not None:
-            ov.append(f"unknown mode {m}")
+            ov.append(f"unknown-year alerts {m}")
         lines.append(f"\n{self.store.count_listings()} listings stored, {self.store.evidence_count()} evidence rows")
         if ov:
             lines.append("overrides: " + esc(", ".join(ov)))
@@ -132,7 +141,7 @@ class CommandHandler:
             return t
         for s in t:
             self.store.set_setting(f"paused:{s}", True)
-        return f"paused: {esc(', '.join(t))}"
+        return f"paused: {esc(', '.join(t))}. {self._state_line()}"
 
     def cmd_resume(self, args: list[str]) -> str:
         t = self._targets(args[0] if args else None)
@@ -140,8 +149,11 @@ class CommandHandler:
             return t
         for s in t:
             self.store.del_setting(f"paused:{s}")
-            self.store.set_setting(f"resume_requested:{s}", True)  # also clears an error pause (service)
-        return f"resumed: {esc(', '.join(t))}"
+        self.actions.append(("resume", list(t)))  # the service also clears an error pause
+        return f"resumed: {esc(', '.join(t))}. {self._state_line()}"
+
+    def _state_line(self) -> str:
+        return "Now: " + ", ".join(f"{s} {'paused' if self.is_paused(s) else 'active'}" for s in self.sources)
 
     def cmd_last(self, args: list[str]) -> str:
         n = int(args[0]) if args and args[0].isdigit() else 5
@@ -158,27 +170,41 @@ class CommandHandler:
         if len(args) != 2 or args[0] not in APPLIANCE_TYPES or not re.fullmatch(r"\d{1,5}", args[1]):
             return f"usage: /maxprice &lt;type&gt; &lt;eur&gt;, type one of {', '.join(APPLIANCE_TYPES)}"
         self.store.set_setting(f"max_price:{args[0]}", float(args[1]))
-        return f"max price for {esc(args[0])}: €{int(args[1])}"
+        return f"max price for {esc(args[0])}: €{int(args[1])} (config: €{self.cfg.filters.max_price_eur.get(args[0], 0):.0f})"
 
     def cmd_radius(self, args: list[str]) -> str:
         if len(args) != 1 or not re.fullmatch(r"\d{1,3}", args[0]) or int(args[0]) < 1:
             return "usage: /radius &lt;km&gt; (1-999)"
         self.store.set_setting("radius_km", float(args[0]))
-        return f"radius: {int(args[0])} km (applies to the next run)"
+        return (f"radius: {int(args[0])} km around {esc(self.cfg.location.postcode)} "
+                "(server-side search radius and local filter, from the next run)")
 
     def cmd_unknown(self, args: list[str]) -> str:
         a = args[0].lower() if args else ""
-        if a in ("on", "off"):
-            self.store.set_setting("send_unknown_year", a == "on")
-            return f"unknown-year listings: {a}"
-        if a in ("instant", "digest"):
+        if a == "on":
+            a = "instant"
+        if a in ("instant", "digest", "off"):
             self.store.set_setting("unknown_year_mode", a)
-            return f"unknown-year alerts: {a}"
-        return "usage: /unknown on|off|instant|digest"
+            extra = f", every {self.store.get_setting('digest_hours', self.cfg.alerts.digest_hours):g} h" \
+                if a == "digest" else ""
+            return f"unknown-year alerts: {a}{extra}"
+        cur = self.store.get_setting("unknown_year_mode", self.cfg.alerts.unknown_year_mode)
+        return f"usage: /unknown instant|digest|off (now: {esc(cur)})"
 
     def cmd_test(self, args: list[str]) -> str:
-        self.test_requested = True
-        return "sending a sample alert"
+        self.actions.append(("test", []))
+        return "sending two sample alerts"
+
+    def cmd_rescan(self, args: list[str]) -> str:
+        self.actions.append(("rescan", []))
+        return "rescanning stored listings of the last 7 days"
+
+    def cmd_runnow(self, args: list[str]) -> str:
+        t = self._targets(args[0] if args else None)
+        if isinstance(t, str):
+            return t
+        self.actions.append(("runnow", list(t)))
+        return f"running now: {esc(', '.join(t))}"
 
     def cmd_setyear(self, args: list[str]) -> str:
         usage = "usage: /setyear &lt;MODEL&gt; &lt;year_min|-&gt; [year_max|-] [note]"

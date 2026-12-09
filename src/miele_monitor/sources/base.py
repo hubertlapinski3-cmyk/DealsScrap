@@ -34,11 +34,16 @@ class SourceHealth:
     zero_runs: int = 0
     paused_until: float = 0.0
     breakage_reported: bool = False
+    pause_reported: bool = False
     last_error: str | None = None
     clock: Callable[[], float] = field(default=time.time, repr=False)
 
     def is_paused(self) -> bool:
         return self.clock() < self.paused_until
+
+    def clear_pause(self) -> None:
+        self.paused_until = 0.0
+        self.consecutive_failures = 0
 
     def record_failure(self, error: str) -> HealthEvent | None:
         self.consecutive_failures += 1
@@ -46,6 +51,7 @@ class SourceHealth:
         if self.consecutive_failures >= self.max_failures:
             self.consecutive_failures = 0
             self.paused_until = self.clock() + self.pause_s
+            self.pause_reported = True
             return HealthEvent("paused", self.source,
                                f"{self.max_failures} consecutive failures, paused for {int(self.pause_s // 60)} min. Last error: {error}")
         return None
@@ -54,6 +60,12 @@ class SourceHealth:
         """primary_count: results of the main query (Query A)."""
         self.consecutive_failures = 0
         self.last_error = None
+        if self.pause_reported:
+            self.pause_reported = False
+            if primary_count > 0:
+                self.zero_runs = 0
+                self.breakage_reported = False
+            return HealthEvent("recovered", self.source, "working again after the error pause")
         if primary_count > 0:
             recovered = self.breakage_reported
             self.zero_runs = 0

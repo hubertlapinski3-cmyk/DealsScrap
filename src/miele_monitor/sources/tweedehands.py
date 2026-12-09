@@ -383,6 +383,8 @@ class TweedehandsSource(Source):
         self._max_retries = max_retries
         self._backoff = backoff_base_s
         self._requests_this_run = 0
+        # Runtime radius (Telegram /radius) used for the server-side distanceMeters; None = config.
+        self.radius_km: Callable[[], float | None] = lambda: None
         self.last_primary_count = 0
         self.last_warning: str | None = None
 
@@ -438,8 +440,12 @@ class TweedehandsSource(Source):
             # Repeated l2CategoryIds filters server-side (verified); a comma list is a 400.
             p += [("l2CategoryIds", str(c)) for c in l2_ids_for_types(self.cfg.enabled_types())]
         loc = self.cfg.location
-        p += [("postcode", loc.postcode), ("distanceMeters", str(int(loc.max_distance_km * 1000)))]
+        p += [("postcode", loc.postcode), ("distanceMeters", str(int(self.effective_radius_km() * 1000)))]
         return p
+
+    def effective_radius_km(self) -> float:
+        r = self.radius_km()
+        return float(r) if r else self.cfg.location.max_distance_km
 
     async def search(self, *, with_category: bool, offset: int) -> list[Listing]:
         r = await self._get(SEARCH_PATH, self.search_params(with_category=with_category, offset=offset),
@@ -484,7 +490,7 @@ class TweedehandsSource(Source):
         from miele_monitor.sources.tweedehands_browser import browser_search
 
         loc = self.cfg.location
-        data = await browser_search(self.domain, with_category, loc.postcode, int(loc.max_distance_km * 1000))
+        data = await browser_search(self.domain, with_category, loc.postcode, int(self.effective_radius_km() * 1000))
         # The page covers all of L1 537; excluded categories are dropped by classification.
         return parse_search(data, self.domain, datetime.now(self.tz).date(), self.include_business_ads)
 

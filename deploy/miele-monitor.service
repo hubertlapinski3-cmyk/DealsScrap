@@ -1,0 +1,29 @@
+# systemd unit for a Raspberry Pi or small VPS (no Docker).
+# Install: see README "Run 24/7". Adjust User and paths if you did not use /opt/miele-monitor.
+[Unit]
+Description=Miele deal monitor (2ememain -> Telegram)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=miele
+Group=miele
+WorkingDirectory=/opt/miele-monitor
+EnvironmentFile=/opt/miele-monitor/.env
+Environment=TZ=Europe/Brussels
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/miele-monitor/.venv/bin/python -m miele_monitor
+Restart=always
+RestartSec=30
+KillSignal=SIGTERM
+TimeoutStopSec=40
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/miele-monitor/data
+
+[Install]
+WantedBy=multi-user.target

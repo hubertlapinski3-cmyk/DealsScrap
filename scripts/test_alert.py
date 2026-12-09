@@ -12,30 +12,14 @@ import sys
 
 import _bootstrap  # noqa: F401
 
-from miele_monitor.alerts import KIND_NEW, Alert
-from miele_monitor.classify import Classification
 from miele_monitor.config import ConfigError, load_secrets
 from miele_monitor.logsetup import setup_logging
-from miele_monitor.models import PRICE_BID_FROM, PRICE_FIXED, Listing
 from miele_monitor.notify import TelegramClient, TelegramError
-from miele_monitor.pipeline import Candidate
-from miele_monitor.year import LIKELY, UNKNOWN, YearResult
+from miele_monitor.service import sample_alerts
 
 
-def samples() -> list[Alert]:
-    known = Candidate(
-        Listing(source="2ememain", listing_id="test1", url="https://www.2ememain.be/",
-                title="[TEST] Miele W1 WWD 320 WPS 8 kg <sample> & co", price_eur=450.0, price_type=PRICE_FIXED,
-                location="Brussel", distance_km=4.0),
-        Classification("washer", "category", ["wasmachine"]),
-        YearResult(LIKELY, 2021, "bought 2021", "WWD320"))
-    unknown = Candidate(
-        Listing(source="2ememain", listing_id="test2", url="https://www.2ememain.be/",
-                title="[TEST] Sèche-linge Miele pompe à chaleur", description="Très bon état, fonctionne parfaitement",
-                price_eur=220.0, price_type=PRICE_BID_FROM, location="Jette", distance_km=6.0),
-        Classification("dryer", "category", ["sèche-linge"]),
-        YearResult(UNKNOWN, None, "", "TCF620"))
-    return [Alert(KIND_NEW, known), Alert(KIND_NEW, unknown)]
+def samples():  # noqa: ANN201
+    return sample_alerts()
 
 
 async def main() -> int:
