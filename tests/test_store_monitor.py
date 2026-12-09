@@ -52,14 +52,17 @@ class FakeSource(Source):
 
 
 class FakeTG:
-    def __init__(self, fail=0):
+    def __init__(self, fail=0, error=None):
         self.sent = []
         self.fail = fail
+        self.error = error or TelegramError("boom", 500)
+        self.attempts = 0
 
     async def send_alert(self, chat, caption, text, image):
+        self.attempts += 1
         if self.fail:
             self.fail -= 1
-            raise TelegramError("boom", 500)
+            raise self.error
         self.sent.append(("alert", caption))
 
     async def send_message(self, chat, html):
@@ -181,8 +184,8 @@ async def test_filtered_listing_alerts_only_on_drop(env, cfg):
     store.set_setting("max_price:washer", 1200.0)  # raising the cap does not flood old listings
     out = await cycle(env, cfg, [L(9), L(1, price=1000)])
     assert out.alerts == []
-    out = await cycle(env, cfg, [L(9), L(1, price=850)])
-    assert [a.kind for a in out.alerts] == [KIND_DROP]
+    out = await cycle(env, cfg, [L(9), L(1, price=850)])  # already passing after the cap change: a plain drop
+    assert [(a.kind, a.note, a.old_price) for a in out.alerts] == [(KIND_DROP, None, 1000)]
 
 
 async def test_failed_send_retried_next_run(env, cfg):
@@ -391,3 +394,106 @@ async def test_real_source_end_to_end_with_fixtures(cfg, root):
     assert [a.listing.listing_id for a in out.alerts] == [row[0]]
     assert tg.sent[-1][0] == "alert" and "Miele W1 Excellence Active" in tg.sent[-1][1]
     await client.aclose()
+
+
+# ------------------------------------------------------------------ M4 fixes
+
+
+async def test_too_old_listing_price_drop_no_alert(env, cfg):
+    await cycle(env, cfg, [L(1, desc="bouwjaar 2014", price=500)])
+    out = await cycle(env, cfg, [L(1, desc="bouwjaar 2014", price=350)])  # -30%
+    assert out.alerts == []
+    out = await cycle(env, cfg, [L(2, title="Miele Novotronic droogkast", desc="", cat=562, price=500),
+                                 L(1, desc="bouwjaar 2014", price=350)])
+    out = await cycle(env, cfg, [L(2, title="Miele Novotronic droogkast", desc="", cat=562, price=300)])
+    assert out.alerts == []
+
+
+async def test_above_max_drop_still_above_no_alert(env, cfg):
+    await cycle(env, cfg, [L(9)])
+    await cycle(env, cfg, [L(9), L(1, price=1200)])
+    out = await cycle(env, cfg, [L(1, price=1080)])  # -10%, still above the 900 washer max
+    assert out.alerts == []
+    out = await cycle(env, cfg, [L(1, price=880)])
+    assert [(a.kind, a.note) for a in out.alerts] == [(KIND_NEW, "now within your price limit")]
+    assert "now within your price limit" in env[3].sent[-1][1]
+    out = await cycle(env, cfg, [L(1, price=880)])
+    assert out.alerts == []
+
+
+async def test_pending_cancelled_when_listing_stops_passing(env, cfg):
+    store, clock, src, tg, notifier = env
+    await cycle(env, cfg, [L(9)])
+    tg.fail = 1
+    await cycle(env, cfg, [L(9), L(1)])
+    store.set_setting("max_price:washer", 100.0)  # the pending alert no longer passes
+    clock.advance(minutes=30)
+    out = await cycle(env, cfg, [L(9)])  # m1 not in this fetch: rebuilt from the DB and re-evaluated
+    assert out.alerts == [] and store.row("2ememain", "m1")["alert_pending"] is None
+
+
+async def test_retry_backoff_and_give_up_after_five(env, cfg):
+    store, clock, src, tg, notifier = env
+    await cycle(env, cfg, [L(9)])
+    tg.fail = 99
+    await cycle(env, cfg, [L(9), L(1)])  # attempt 1
+    assert tg.attempts == 1 and store.row("2ememain", "m1")["alert_attempts"] == 1
+    for _ in range(20):  # runs every 10 min; backoff 10, 20, 40, 80 min
+        await cycle(env, cfg, [L(9)])
+    assert tg.attempts == 5
+    r = store.row("2ememain", "m1")
+    assert r["alert_pending"] is None and r["alert_failed_at"] is not None
+    errors = [h for k, h in tg.sent if k == "msg" and "[ERROR]" in h]
+    assert len(errors) == 1 and "failed and was dropped" in errors[0]
+    totals = store.run_totals("2ememain", T0 - timedelta(days=1))
+    assert totals["failed_sends"] == 5
+
+
+async def test_400_not_media_fails_at_once(env, cfg):
+    store, clock, src, tg, notifier = env
+    await cycle(env, cfg, [L(9)])
+    tg.fail = 1
+    tg.error = TelegramError("sendMessage: 400 Bad Request: can't parse entities", 400)
+    await cycle(env, cfg, [L(9), L(1)])
+    assert store.row("2ememain", "m1")["alert_failed_at"] is not None
+    await cycle(env, cfg, [L(9)])
+    assert tg.attempts == 1
+
+
+async def test_400_caption_is_retried(env, cfg):
+    store, clock, src, tg, notifier = env
+    await cycle(env, cfg, [L(9)])
+    tg.fail = 1
+    tg.error = TelegramError("sendPhoto: 400 Bad Request: message caption is too long", 400)
+    await cycle(env, cfg, [L(9), L(1)])
+    assert store.row("2ememain", "m1")["alert_failed_at"] is None
+    await cycle(env, cfg, [L(9)])
+    assert tg.attempts == 2 and tg.sent[-1][0] == "alert"
+
+
+async def test_drop_buckets_recorded(env, cfg):
+    store, clock, src, tg, notifier = env
+    await cycle(env, cfg, [L(9)])
+    await cycle(env, cfg, [L(1, title="Miele vaatwasser", cat=560), L(2, title="Miele stofzuiger", cat=553),
+                           L(3, price=2000), L(4, desc="bouwjaar 2012"),
+                           L(5, title="Miele Novotronic droogkast", desc="", cat=562)])
+    r = store.last_run("2ememain")
+    assert (r["drop_category"], r["drop_keyword"], r["drop_price"], r["drop_too_old"], r["legacy_dropped"]) == \
+        (1, 1, 1, 1, 1)
+
+
+async def test_rescan(env, cfg):
+    from miele_monitor.monitor import rescan
+
+    store, clock, src, tg, notifier = env
+    batch = [L(i, price=1000) for i in range(25)]
+    await cycle(env, cfg, batch)  # seeded, all above the washer max
+    store.set_setting("max_price:washer", 1500.0)
+    alerts, total = rescan(store, cfg, ModelTable(), clock())
+    assert total == 25 and len(alerts) == 20
+    await notifier.deliver_alerts(alerts)
+    alerts, total = rescan(store, cfg, ModelTable(), clock())
+    assert total == 5 and len(alerts) == 5
+    clock.advance(days=8)
+    await notifier.deliver_alerts(alerts)
+    assert rescan(store, cfg, ModelTable(), clock()) == ([], 0)

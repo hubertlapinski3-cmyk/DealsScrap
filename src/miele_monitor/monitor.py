@@ -1,25 +1,32 @@
 """One run of one source: fetch, evaluate, persist, decide alerts. And the Telegram side of alerts.
 
-Alert rules:
-- NEW: a listing not in the database that passes every filter. Never during the first run of a
-  source (seeding stores everything silently).
-- PRICE DROP: a listing already known whose price fell by at least alerts.price_drop_min_pct
-  against the last alerted price (or the first seen price if never alerted) and that passes the
-  filters now. The reference moves to the new price, so the same price never alerts twice.
-- A decided alert stays pending in the database until it is sent, so a failed send is retried on
-  the next run instead of being lost.
+Alert rules (every alert re-runs the full evaluation on the current listing data first:
+classification, exclusions, year status incl. legacy/too_old, min/max price, distance; the
+unknown-year mode is applied when sending):
+- NEW: a listing not in the database that passes. Never during the first run of a source
+  (seeding stores everything silently) or with --seed-only.
+- NEW "now within your price limit": a never-alerted listing that was dropped for its price and
+  whose price went down so that it now passes.
+- PRICE DROP: a known listing that passes and whose price fell by at least
+  alerts.price_drop_min_pct against the last alerted price (or the first seen price if never
+  alerted). The reference moves to the new price, so the same price never alerts twice.
+- A decided alert stays pending until sent; failed sends retry with backoff across runs (10, 20,
+  40, 80 min), at most 5 attempts. A Telegram 400 that is not about the photo or caption fails at
+  once. Given-up alerts are logged and reported once.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 from miele_monitor.alerts import KIND_DROP, KIND_NEW, Alert
 from miele_monitor.config import Config
-from miele_monitor.models import APPLIANCE_TYPES
+from miele_monitor.models import APPLIANCE_TYPES, Listing
 from miele_monitor.notify import TelegramClient, TelegramError, esc
 from miele_monitor.pipeline import Candidate, Overrides, apply_year, detail_priority, evaluate, is_legacy_drop
 from miele_monitor.sources.base import Source
@@ -27,6 +34,11 @@ from miele_monitor.store import Store
 from miele_monitor.year import UNKNOWN, ModelKnowledge, ModelTable, Observation
 
 log = logging.getLogger(__name__)
+
+NOTE_WITHIN_LIMIT = "now within your price limit"
+RESCAN_DAYS = 7
+RESCAN_CAP = 20
+DROP_BUCKETS = ("category", "keyword", "price", "too_old", "legacy", "other")
 
 
 def load_overrides(store: Store) -> Overrides:
@@ -41,6 +53,31 @@ def knowledge(store: Store, table: ModelTable) -> ModelKnowledge:
     return ModelKnowledge(table, store.overrides(), store)
 
 
+def drop_bucket(c: Candidate) -> str | None:
+    if c.passes:
+        return None
+    if c.classification.path == "category-excluded":
+        return "category"
+    if not c.classification.accepted:
+        return "keyword"
+    d = c.dropped or ""
+    if d.startswith("price"):
+        return "price"
+    if c.year is not None and c.year.legacy:
+        return "legacy"
+    if d.startswith("too old"):
+        return "too_old"
+    return "other"
+
+
+def listing_from_row(r) -> Listing:  # noqa: ANN001 - sqlite3.Row
+    posted = r["posted_approx"]
+    return Listing(source=r["source"], listing_id=r["listing_id"], url=r["url"], title=r["title"],
+                   description=r["description"] or "", price_eur=r["price_eur"], price_type=r["price_type"] or "unknown",
+                   location=r["location"] or "", distance_km=r["distance_km"], image_url=r["image_url"],
+                   category_id=r["category_id"], posted_at_approx=date.fromisoformat(posted) if posted else None)
+
+
 @dataclass
 class RunOutcome:
     source: str
@@ -50,14 +87,15 @@ class RunOutcome:
     seeded: int | None = None
     legacy_dropped: int = 0
     evidence_added: int = 0
+    drops: dict[str, int] = field(default_factory=dict)
+    primary_count: int | None = None
     run_id: int = 0
 
 
 async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, *,
-                     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> RunOutcome:
+                     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                     seed_only: bool = False) -> RunOutcome:
     """Raises the source's error after recording it in the runs table."""
-    from zoneinfo import ZoneInfo
-
     t0 = now()
     run_id = store.start_run(src.name, t0)
     out = RunOutcome(src.name, run_id=run_id)
@@ -66,17 +104,19 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
     except Exception as e:
         store.finish_run(run_id, now(), error=f"{type(e).__name__}: {e}"[:300])
         raise
+    out.primary_count = getattr(src, "last_primary_count", None)
     today = t0.astimezone(ZoneInfo(cfg.timezone)).date()
     ov = load_overrides(store)
     know = knowledge(store, table)
-    seeding = not store.is_seeded(src.name)
+    seeding = seed_only or not store.is_seeded(src.name)
     out.fetched = len(listings)
 
     new_keys = {x.key for x in listings if not store.exists(*x.key)}
     cands = [evaluate(x, cfg, know, today, ov) for x in listings]
 
     if not seeding:
-        cap = int(cfg.sources.get(src.name).get("detail_fetch_cap", 10)) if cfg.sources.get(src.name) else 10
+        sc = cfg.sources.get(src.name)
+        cap = int(sc.get("detail_fetch_cap", 10)) if sc else 10
         for c in detail_priority([c for c in cands if c.listing.key in new_keys], cap):
             if await src.enrich(c.listing):
                 apply_year(c, cfg, know, today, ov)
@@ -93,6 +133,11 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
             apply_year(c, cfg, know, today, ov)
 
     out.legacy_dropped = sum(is_legacy_drop(c) for c in cands)
+    for c in cands:
+        b = drop_bucket(c)
+        if b and b != "legacy":
+            out.drops[b] = out.drops.get(b, 0) + 1
+
     drop_pct = cfg.alerts.price_drop_min_pct
     by_key: dict[tuple[str, str], Candidate] = {}
     for c in cands:
@@ -104,31 +149,73 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
             source=x.source, listing_id=x.listing_id, url=x.url, title=x.title, type_=c.classification.type,
             model_code=y.model_code if y else None, year_status=y.status if y else None,
             year_value=y.year if y else None, year_reason=y.reason if y else None, price_eur=x.price_eur,
-            price_type=x.price_type, location=x.location, distance_km=x.distance_km, now=ts)
+            price_type=x.price_type, location=x.location, distance_km=x.distance_km, now=ts,
+            description=x.description, category_id=x.category_id, image_url=x.image_url,
+            posted_approx=x.posted_at_approx.isoformat() if x.posted_at_approx else None, drop_reason=c.dropped)
         out.new += is_new
         if seeding or not c.passes:
             continue
         if is_new:
             store.set_pending(*x.key, KIND_NEW)
-        elif prev is not None and x.price_eur is not None:
-            ref = prev.reference_price
-            if ref is not None and ref > 0 and x.price_eur <= ref * (1 - drop_pct / 100.0):
-                store.set_pending(*x.key, KIND_DROP, ref)
-
-    # Pending alerts (this run's decisions plus earlier unsent ones that still pass).
-    lsrc = src.listing_source_name
-    for listing_id, kind, old_price in store.pending(lsrc):
-        c = by_key.get((lsrc, listing_id))
-        if c is None or not c.passes:
             continue
-        out.alerts.append(Alert(kind, c, old_price=old_price, min_year=cfg.filters.min_year))
-    out.alerts.sort(key=lambda a: a.sort_key)
+        if prev is None or x.price_eur is None:
+            continue
+        was_price_drop = (prev.drop_reason or "").startswith("price")
+        if (not prev.notified_at and was_price_drop and prev.last_price_eur is not None
+                and x.price_eur < prev.last_price_eur):
+            store.set_pending(*x.key, KIND_NEW, prev.last_price_eur, NOTE_WITHIN_LIMIT)
+            continue
+        ref = prev.reference_price
+        if ref is not None and ref > 0 and x.price_eur <= ref * (1 - drop_pct / 100.0):
+            store.set_pending(*x.key, KIND_DROP, ref)
+
+    # Pending alerts that are due: this run's decisions plus earlier unsent ones.
+    # Each is evaluated again on current data; one that no longer passes is cancelled.
+    out.alerts = pending_alerts(store, cfg, src.listing_source_name, by_key, know, today, ov, now())
 
     if seeding:
-        store.mark_seeded(src.name)
+        if not store.is_seeded(src.name):
+            store.mark_seeded(src.name)
         out.seeded = len(listings)
-    store.finish_run(run_id, now(), fetched=out.fetched, new=out.new, legacy_dropped=out.legacy_dropped)
+    store.finish_run(run_id, now(), fetched=out.fetched, new=out.new, legacy_dropped=out.legacy_dropped,
+                     drops=out.drops)
     return out
+
+
+def pending_alerts(store: Store, cfg: Config, listing_source: str, by_key: dict[tuple[str, str], Candidate],
+                   know: ModelKnowledge, today: date, ov: Overrides, now: datetime) -> list[Alert]:
+    alerts = []
+    for r in store.pending(listing_source, now):
+        key = (r["source"], r["listing_id"])
+        c = by_key.get(key) or evaluate(listing_from_row(r), cfg, know, today, ov)
+        if not c.passes:
+            store.set_pending(*key, None)
+            continue
+        alerts.append(Alert(r["alert_pending"], c, old_price=r["alert_old_price_eur"],
+                            min_year=cfg.filters.min_year, note=r["alert_note"]))
+    alerts.sort(key=lambda a: a.sort_key)
+    return alerts
+
+
+def rescan(store: Store, cfg: Config, table: ModelTable, now: datetime, cap: int = RESCAN_CAP) -> tuple[list[Alert], int]:
+    """Stored listings seen in the last 7 days that were never alerted and pass the current filters.
+    Returns the first `cap` alerts (marked pending) and the total number that would pass."""
+    today = now.astimezone(ZoneInfo(cfg.timezone)).date()
+    ov = load_overrides(store)
+    know = knowledge(store, table)
+    passing = []
+    for r in store.recent_unalerted(now - timedelta(days=RESCAN_DAYS)):
+        c = evaluate(listing_from_row(r), cfg, know, today, ov)
+        if c.passes:
+            passing.append(Alert(KIND_NEW, c, min_year=cfg.filters.min_year, note="rescan"))
+    passing.sort(key=lambda a: a.sort_key)
+    chosen = passing[:cap]
+    for a in chosen:
+        store.set_pending(*a.listing.key, KIND_NEW, None, "rescan")
+    return chosen, len(passing)
+
+
+_MEDIA_400 = re.compile(r"caption|photo|image|file|url content|media|wrong type", re.I)
 
 
 class Notifier:
@@ -163,14 +250,12 @@ class Notifier:
             log.error("telegram send failed: %s", e)
             return False
 
-    async def deliver(self, outcome: RunOutcome) -> int:
-        """Sends this run's alerts; returns how many went out."""
-        sent = 0
-        if outcome.seeded is not None:
-            await self.send_text(f"<b>{esc(outcome.source)}</b>: seeded {outcome.seeded} listings "
-                                 "(no alerts for the first run)")
+    async def deliver_alerts(self, alerts: list[Alert], run_id: int = 0) -> int:
+        """Sends alerts; returns how many went out."""
+        sent = failed = 0
+        given_up: list[tuple[Alert, str]] = []
         mode = self.unknown_mode()
-        for a in outcome.alerts:
+        for a in alerts:
             x = a.listing
             if a.unknown_year and mode in ("digest", "off"):
                 if mode == "digest":
@@ -185,14 +270,29 @@ class Notifier:
             try:
                 await self.tg.send_alert(self.chat_id, a.html(), a.html(limit=4096), x.image_url)  # type: ignore[union-attr]
             except TelegramError as e:
-                log.error("alert send failed for %s: %s", x.listing_id, e)
-                continue  # stays pending, retried next run
+                failed += 1
+                permanent = e.error_code == 400 and not _MEDIA_400.search(str(e))
+                if self.store.send_failed(x.source, x.listing_id, self.now(), permanent):
+                    log.error("alert for %s given up: %s", x.listing_id, e)
+                    given_up.append((a, str(e)))
+                else:
+                    log.warning("alert for %s failed, will retry: %s", x.listing_id, e)
+                continue
             self.store.mark_notified(x.source, x.listing_id, a.kind, x.price_eur,
                                      " | ".join(a.text().split("\n")[:3]) + f" | {x.url}", self.now())
             sent += 1
-        if outcome.run_id:
-            self.store.add_alerted(outcome.run_id, sent)
+        if run_id:
+            self.store.add_alerted(run_id, sent, failed)
+        for a, err in given_up:
+            await self.send_error(f"alert_failed:{a.listing.source}:{a.listing.listing_id}",
+                                  f"alert for {a.listing.title[:80]} ({a.listing.url}) failed and was dropped: {err}")
         return sent
+
+    async def deliver(self, outcome: RunOutcome) -> int:
+        if outcome.seeded is not None:
+            await self.send_text(f"<b>{esc(outcome.source)}</b>: seeded {outcome.seeded} listings "
+                                 "(no alerts for the first run)")
+        return await self.deliver_alerts(outcome.alerts, outcome.run_id)
 
     async def flush_digest(self, force: bool = False) -> int:
         hours = float(self.store.get_setting("digest_hours", self.cfg.alerts.digest_hours))
@@ -243,4 +343,3 @@ class Notifier:
                 return False
         self.store.error_sent(key, now)
         return True
-

@@ -98,7 +98,28 @@ MIGRATIONS: list[str] = [
     );
     CREATE TABLE error_log (key TEXT PRIMARY KEY, last_sent TEXT NOT NULL);
     """,
+    # 2: listing text for rescans and retries, drop reasons, alert retry state, per-run drop buckets
+    """
+    ALTER TABLE listings ADD COLUMN description TEXT;
+    ALTER TABLE listings ADD COLUMN category_id INTEGER;
+    ALTER TABLE listings ADD COLUMN image_url TEXT;
+    ALTER TABLE listings ADD COLUMN posted_approx TEXT;
+    ALTER TABLE listings ADD COLUMN drop_reason TEXT;
+    ALTER TABLE listings ADD COLUMN alert_note TEXT;
+    ALTER TABLE listings ADD COLUMN alert_attempts INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE listings ADD COLUMN alert_next_try TEXT;
+    ALTER TABLE listings ADD COLUMN alert_failed_at TEXT;
+    ALTER TABLE runs ADD COLUMN drop_category INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE runs ADD COLUMN drop_keyword INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE runs ADD COLUMN drop_price INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE runs ADD COLUMN drop_too_old INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE runs ADD COLUMN drop_other INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE runs ADD COLUMN failed_sends INTEGER NOT NULL DEFAULT 0
+    """,
 ]
+
+MAX_SEND_ATTEMPTS = 5
+RETRY_BASE = timedelta(minutes=10)
 
 PRUNE_AFTER = timedelta(days=180)
 
@@ -121,6 +142,7 @@ class StoredListing:
     notified_price_eur: float | None
     alert_pending: str | None
     alert_old_price_eur: float | None
+    drop_reason: str | None = None
 
     @property
     def reference_price(self) -> float | None:
@@ -202,14 +224,16 @@ class Store:
     def get(self, source: str, listing_id: str) -> StoredListing | None:
         r = self.db.execute(
             "SELECT source, listing_id, first_price_eur, last_price_eur, notified_at, notified_price_eur, "
-            "alert_pending, alert_old_price_eur FROM listings WHERE source = ? AND listing_id = ?",
+            "alert_pending, alert_old_price_eur, drop_reason FROM listings WHERE source = ? AND listing_id = ?",
             (source, listing_id)).fetchone()
         return StoredListing(**dict(r)) if r else None
 
     def upsert_listing(self, *, source: str, listing_id: str, url: str, title: str, type_: str | None,
                        model_code: str | None, year_status: str | None, year_value: int | None,
                        year_reason: str | None, price_eur: float | None, price_type: str, location: str,
-                       distance_km: float | None, now: datetime) -> bool:
+                       distance_km: float | None, now: datetime, description: str = "",
+                       category_id: int | None = None, image_url: str | None = None,
+                       posted_approx: str | None = None, drop_reason: str | None = None) -> bool:
         """Insert or refresh a listing; returns True when it is new. Records price changes."""
         ts = iso(now)
         prev = self.get(source, listing_id)
@@ -223,6 +247,7 @@ class Store:
                      price_eur, price_type, location[:120], distance_km, ts, ts, price_eur, price_eur))
                 self.db.execute("INSERT INTO price_history (source, listing_id, price_eur, seen_at) VALUES (?,?,?,?)",
                                 (source, listing_id, price_eur, ts))
+                self._set_text(source, listing_id, description, category_id, image_url, posted_approx, drop_reason)
                 return True
             self.db.execute(
                 "UPDATE listings SET url=?, title=?, type=?, model_code=?, year_status=?, year_value=?, year_reason=?, "
@@ -233,16 +258,54 @@ class Store:
             if price_eur != prev.last_price_eur:
                 self.db.execute("INSERT INTO price_history (source, listing_id, price_eur, seen_at) VALUES (?,?,?,?)",
                                 (source, listing_id, price_eur, ts))
+            self._set_text(source, listing_id, description, category_id, image_url, posted_approx, drop_reason)
         return False
 
-    def set_pending(self, source: str, listing_id: str, kind: str | None, old_price: float | None = None) -> None:
-        self.db.execute("UPDATE listings SET alert_pending=?, alert_old_price_eur=? WHERE source=? AND listing_id=?",
-                        (kind, old_price, source, listing_id))
+    def _set_text(self, source: str, listing_id: str, description: str, category_id: int | None,
+                  image_url: str | None, posted_approx: str | None, drop_reason: str | None) -> None:
+        # Keep the longest description seen (a detail page beats the search snippet).
+        self.db.execute(
+            "UPDATE listings SET description = CASE WHEN length(COALESCE(description,'')) >= length(?) "
+            "THEN description ELSE ? END, category_id=?, image_url=?, posted_approx=COALESCE(posted_approx, ?), "
+            "drop_reason=? WHERE source=? AND listing_id=?",
+            (description[:4000], description[:4000], category_id, image_url, posted_approx, drop_reason,
+             source, listing_id))
 
-    def pending(self, source: str) -> list[tuple[str, str, float | None]]:
-        return [(r[0], r[1], r[2]) for r in self.db.execute(
-            "SELECT listing_id, alert_pending, alert_old_price_eur FROM listings "
-            "WHERE source=? AND alert_pending IS NOT NULL", (source,))]
+    def set_pending(self, source: str, listing_id: str, kind: str | None, old_price: float | None = None,
+                    note: str | None = None) -> None:
+        self.db.execute("UPDATE listings SET alert_pending=?, alert_old_price_eur=?, alert_note=?, alert_attempts=0, "
+                        "alert_next_try=NULL, alert_failed_at=NULL WHERE source=? AND listing_id=?",
+                        (kind, old_price, note, source, listing_id))
+
+    def pending(self, source: str, now: datetime) -> list[sqlite3.Row]:
+        """Pending alerts that are due (not waiting for a retry backoff)."""
+        return list(self.db.execute(
+            "SELECT * FROM listings WHERE source=? AND alert_pending IS NOT NULL "
+            "AND (alert_next_try IS NULL OR alert_next_try <= ?)", (source, iso(now))))
+
+    def send_failed(self, source: str, listing_id: str, now: datetime, permanent: bool = False) -> bool:
+        """Records a failed send. Returns True when the alert is given up (5 attempts or permanent)."""
+        r = self.db.execute("SELECT alert_attempts FROM listings WHERE source=? AND listing_id=?",
+                            (source, listing_id)).fetchone()
+        attempts = (r[0] if r else 0) + 1
+        if permanent or attempts >= MAX_SEND_ATTEMPTS:
+            self.db.execute("UPDATE listings SET alert_pending=NULL, alert_attempts=?, alert_next_try=NULL, "
+                            "alert_failed_at=? WHERE source=? AND listing_id=?",
+                            (attempts, iso(now), source, listing_id))
+            return True
+        nxt = now + RETRY_BASE * (2 ** (attempts - 1))
+        self.db.execute("UPDATE listings SET alert_attempts=?, alert_next_try=? WHERE source=? AND listing_id=?",
+                        (attempts, iso(nxt), source, listing_id))
+        return False
+
+    def row(self, source: str, listing_id: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM listings WHERE source=? AND listing_id=?",
+                               (source, listing_id)).fetchone()
+
+    def recent_unalerted(self, since: datetime) -> list[sqlite3.Row]:
+        return list(self.db.execute(
+            "SELECT * FROM listings WHERE active=1 AND last_seen >= ? AND notified_at IS NULL "
+            "AND alert_pending IS NULL AND alert_failed_at IS NULL ORDER BY last_seen DESC", (iso(since),)))
 
     def mark_notified(self, source: str, listing_id: str, kind: str, price: float | None, summary: str,
                       now: datetime, log: bool = True) -> None:
@@ -292,12 +355,16 @@ class Store:
         return int(cur.lastrowid or 0)
 
     def finish_run(self, run_id: int, now: datetime, *, fetched: int = 0, new: int = 0, alerted: int = 0,
-                   legacy_dropped: int = 0, error: str | None = None) -> None:
-        self.db.execute("UPDATE runs SET finished_at=?, fetched=?, new=?, alerted=?, legacy_dropped=?, error=? "
-                        "WHERE id=?", (iso(now), fetched, new, alerted, legacy_dropped, error, run_id))
+                   legacy_dropped: int = 0, error: str | None = None, drops: dict[str, int] | None = None) -> None:
+        d = drops or {}
+        self.db.execute("UPDATE runs SET finished_at=?, fetched=?, new=?, alerted=?, legacy_dropped=?, error=?, "
+                        "drop_category=?, drop_keyword=?, drop_price=?, drop_too_old=?, drop_other=? WHERE id=?",
+                        (iso(now), fetched, new, alerted, legacy_dropped, error, d.get("category", 0),
+                         d.get("keyword", 0), d.get("price", 0), d.get("too_old", 0), d.get("other", 0), run_id))
 
-    def add_alerted(self, run_id: int, n: int) -> None:
-        self.db.execute("UPDATE runs SET alerted = alerted + ? WHERE id=?", (n, run_id))
+    def add_alerted(self, run_id: int, n: int, failed: int = 0) -> None:
+        self.db.execute("UPDATE runs SET alerted = alerted + ?, failed_sends = failed_sends + ? WHERE id=?",
+                        (n, failed, run_id))
 
     def last_run(self, source: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM runs WHERE source=? ORDER BY id DESC LIMIT 1", (source,)).fetchone()
@@ -306,6 +373,9 @@ class Store:
         r = self.db.execute(
             "SELECT COUNT(*) runs, COALESCE(SUM(fetched),0) fetched, COALESCE(SUM(new),0) new, "
             "COALESCE(SUM(alerted),0) alerted, COALESCE(SUM(legacy_dropped),0) legacy, "
+            "COALESCE(SUM(drop_category),0) drop_category, COALESCE(SUM(drop_keyword),0) drop_keyword, "
+            "COALESCE(SUM(drop_price),0) drop_price, COALESCE(SUM(drop_too_old),0) drop_too_old, "
+            "COALESCE(SUM(drop_other),0) drop_other, COALESCE(SUM(failed_sends),0) failed_sends, "
             "COALESCE(SUM(error IS NOT NULL),0) errors FROM runs WHERE source=? AND started_at >= ?",
             (source, iso(since))).fetchone()
         return dict(r)
@@ -363,6 +433,11 @@ class Store:
     def error_sent(self, key: str, now: datetime) -> None:
         self.db.execute("INSERT INTO error_log (key, last_sent) VALUES (?, ?) "
                         "ON CONFLICT(key) DO UPDATE SET last_sent=excluded.last_sent", (key, iso(now)))
+
+    def db_size_bytes(self) -> int:
+        if self.path == ":memory:":
+            return 0
+        return sum(Path(self.path + sfx).stat().st_size for sfx in ("", "-wal") if Path(self.path + sfx).exists())
 
     def iter_rows(self, sql: str, args: tuple[Any, ...] = ()) -> Iterator[sqlite3.Row]:
         yield from self.db.execute(sql, args)

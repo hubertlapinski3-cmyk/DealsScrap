@@ -17,7 +17,16 @@ until someone reads the launch date from a primary source. Precedence when a lis
 5. evidence from other listings (two or more independent built/age observations, all 2019+).
 
 Unknown-year alerts start with `[?]`, carry a ready-to-copy question for the seller and, when the
-model code is known but unverified, a link to the EPREL public database.
+model code is known but unverified, a link to the EPREL public database with the model code to paste
+into its search box (washers and washer-dryers link the `washingmachines2019` group page; other groups
+link the EPREL home page until their page format is verified).
+
+What EPREL can and cannot tell you: registration in EPREL became mandatory on 1 January 2019 for
+models placed on the EU market from then on, and that includes older models still being sold at that
+date. A model being present in EPREL therefore does not prove that a unit was made in 2019 or later.
+Only the "on-market start date" shown on the model's page counts, and only as a likely signal for
+`/setyear`: units of a model launched in 2020 were built in 2020 or later, but a model launched in
+2017 and still listed can have units from either side of 2019.
 
 ### EPREL (not active)
 
