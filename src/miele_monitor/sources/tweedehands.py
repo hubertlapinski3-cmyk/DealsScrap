@@ -347,6 +347,7 @@ SleepFn = Callable[[float], Awaitable[None]]
 
 class TweedehandsSource(Source):
     name = "tweedehands"
+    listing_source = SOURCE
 
     def __init__(
         self,

@@ -149,23 +149,3 @@ class Alert:
         out.append(x.url)
         return "\n".join(out)
 
-
-def digest_html(alerts: list[Alert], limit: int = MESSAGE_MAX) -> list[str]:
-    """Unknown-year alerts batched into as few messages as fit."""
-    blocks = []
-    for a in alerts:
-        x = a.listing
-        what = TYPE_LABELS.get(a.candidate.classification.type or "", "?")
-        line = (f"• {esc(what)} · {esc(price_text(x.price_eur, x.price_type))} · {esc(x.location)}"
-                + (f" {x.distance_km:.0f} km" if x.distance_km is not None else "")
-                + f'\n  <a href="{esc(x.url)}">{esc(truncate_html_safe(x.title, 80))}</a>')
-        blocks.append(line)
-    header = f"<b>[?] Unknown-year digest: {len(alerts)} listing{'s' if len(alerts) != 1 else ''}</b>"
-    messages, cur = [], header
-    for b in blocks:
-        if len(cur) + len(b) + 1 > limit:
-            messages.append(cur)
-            cur = header + " (cont.)"
-        cur += "\n" + b
-    messages.append(cur)
-    return messages

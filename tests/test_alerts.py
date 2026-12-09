@@ -5,7 +5,6 @@ from miele_monitor.alerts import (
     SELLER_QUESTION,
     Alert,
     detect_language,
-    digest_html,
     eprel_link,
 )
 from miele_monitor.classify import Classification
@@ -73,12 +72,6 @@ def test_eprel_link_constant_format():
         "https://eprel.ec.europa.eu/screen/product/refrigeratingappliances2019?modelIdentifier=KFN4795"
 
 
-def test_digest_split():
-    msgs = digest_html([Alert(KIND_NEW, cand(title="Miele wasmachine " + str(i))) for i in range(200)], limit=1500)
-    assert len(msgs) > 1 and all(len(m) <= 1500 for m in msgs)
-    assert msgs[0].startswith("<b>[?] Unknown-year digest: 200 listings</b>")
-
-
 def test_detail_priority():
     a = cand(price=400.0)
     b = cand(price=100.0)
@@ -88,3 +81,16 @@ def test_detail_priority():
         x.listing.listing_id = f"m{i}"
     order = detail_priority([a, b, c, d], 3)
     assert [x.listing.listing_id for x in order] == ["m3", "m1", "m0"]
+
+
+def test_test_alert_samples_render(root):
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(root / "scripts"))
+    spec = importlib.util.spec_from_file_location("test_alert_script", root / "scripts" / "test_alert.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    a, b = mod.samples()
+    assert "&lt;sample&gt; &amp; co" in a.html() and "[?]" not in a.html()
+    assert b.html().startswith("<b>[?] [NEW] 2ememain</b>") and "Bonjour" in b.html()

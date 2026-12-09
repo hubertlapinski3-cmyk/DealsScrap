@@ -70,7 +70,12 @@ class SourceHealth:
 
 
 class Source(abc.ABC):
-    name: str
+    name: str  # config key, runs table, seeding
+    listing_source: str = ""  # Listing.source of what it returns; defaults to name
+
+    @property
+    def listing_source_name(self) -> str:
+        return self.listing_source or self.name
 
     @abc.abstractmethod
     async def fetch(self) -> list[Listing]:
