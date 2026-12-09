@@ -10,7 +10,7 @@ from miele_monitor.classify import Classification, classify
 from miele_monitor.config import Config
 from miele_monitor.models import PRICE_FREE, PRICE_ON_REQUEST, PRICE_UNKNOWN, Listing
 from miele_monitor.sources import tweedehands
-from miele_monitor.year import TOO_OLD, UNKNOWN, ModelTable, YearResult, detect_year
+from miele_monitor.year import TOO_OLD, UNKNOWN, ModelKnowledge, ModelTable, YearResult, detect_year
 
 log = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def price_filter(listing: Listing, typ: str, cfg: Config, ov: Overrides) -> str 
     return None
 
 
-def evaluate(listing: Listing, cfg: Config, models: ModelTable, today: date,
+def evaluate(listing: Listing, cfg: Config, models: ModelTable | ModelKnowledge, today: date,
              ov: Overrides | None = None) -> Candidate:
     ov = ov or Overrides()
     kind, rtype, allowed = _route(listing)
@@ -84,12 +84,14 @@ def evaluate(listing: Listing, cfg: Config, models: ModelTable, today: date,
     return apply_year(cand, cfg, models, today, ov)
 
 
-def apply_year(cand: Candidate, cfg: Config, models: ModelTable, today: date, ov: Overrides | None = None) -> Candidate:
+def apply_year(cand: Candidate, cfg: Config, models: ModelTable | ModelKnowledge, today: date,
+               ov: Overrides | None = None) -> Candidate:
     ov = ov or Overrides()
     x = cand.listing
     posted = x.posted_at.date() if x.posted_at else x.posted_at_approx
     cand.year = detect_year(x.title, x.description, min_year=cfg.filters.min_year, today=today,
-                            posted=posted, models=models)
+                            posted=posted, models=models, appliance_type=cand.classification.type,
+                            legacy_too_old=cfg.year.legacy_codes_too_old, listing_key=x.key)
     send_unknown = ov.send_unknown_year if ov.send_unknown_year is not None else cfg.filters.send_unknown_year
     cand.dropped = None
     if cand.year.status == TOO_OLD:
@@ -102,3 +104,21 @@ def apply_year(cand: Candidate, cfg: Config, models: ModelTable, today: date, ov
 def needs_detail(cand: Candidate) -> bool:
     return (cand.classification.accepted and cand.year is not None and cand.year.status == UNKNOWN
             and not cand.listing.detail_fetched)
+
+
+def detail_priority(cands: list[Candidate], cap: int) -> list[Candidate]:
+    """Unknown-year candidates to open, best first: with a model code, then priced within
+    limits (lowest first), then the rest. Callers skip this entirely while seeding."""
+    pool = [c for c in cands if needs_detail(c)]
+
+    def key(c: Candidate) -> tuple[int, int, float]:
+        has_code = 0 if c.year and c.year.model_code else 1
+        price = c.listing.price_eur
+        priced = 0 if price is not None else 1
+        return (has_code, priced, price if price is not None else 0.0)
+
+    return sorted(pool, key=key)[:cap]
+
+
+def is_legacy_drop(cand: Candidate) -> bool:
+    return cand.year is not None and cand.year.legacy and cand.dropped is not None

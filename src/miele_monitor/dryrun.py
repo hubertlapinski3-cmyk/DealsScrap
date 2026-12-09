@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from miele_monitor.alerts import KIND_NEW, Alert
 from miele_monitor.config import Config
-from miele_monitor.notify import alert_lines, format_alert_text
-from miele_monitor.pipeline import Candidate, apply_year, evaluate, needs_detail
+from miele_monitor.pipeline import Candidate, apply_year, detail_priority, evaluate, is_legacy_drop
 from miele_monitor.sources.tweedehands import TweedehandsSource
-from miele_monitor.year import ModelTable, extract_model_codes
+from miele_monitor.year import UNKNOWN, MemoryEvidence, ModelKnowledge, ModelTable, Observation
 
 log = logging.getLogger(__name__)
 
@@ -40,46 +41,65 @@ def fixture_transport(fixtures: Path) -> httpx.MockTransport:
     return httpx.MockTransport(handler)
 
 
-def render(c: Candidate, cfg: Config) -> str:
-    x = c.listing
-    assert c.year is not None and c.classification.type
-    lines = alert_lines(kind="NEW", source=x.source, type_=c.classification.type,
-                        model_code=c.year.model_code or next(iter(extract_model_codes(x.text)), None),
-                        price=x.price_eur, price_type=x.price_type, old_price=None, deal_pct=None,
-                        year_label=c.year.label(cfg.filters.min_year), location=x.location,
-                        distance_km=x.distance_km, title=x.title)
-    return format_alert_text(lines, x.title, x.url)
+def record_evidence(cands: list[Candidate], evidence: MemoryEvidence) -> int:
+    added = 0
+    for c in cands:
+        y = c.year
+        if y and y.model_code and y.observation and not y.legacy:
+            year, kind = y.observation
+            added += evidence.add(Observation(y.model_code, year, kind, c.listing.source, c.listing.listing_id))
+    return added
+
+
+def unverified_codes(cands: list[Candidate]) -> Counter[str]:
+    return Counter(c.year.model_code for c in cands
+                   if c.year and c.year.model_code and not c.year.model_verified and not c.year.legacy)
 
 
 async def dry_run(cfg: Config, models: ModelTable, fixtures: Path | None = None, show_dropped: bool = False) -> int:
     tz = ZoneInfo(cfg.timezone)
-    client = None
-    if fixtures is not None:
-        client = httpx.AsyncClient(transport=fixture_transport(fixtures))
+    client = httpx.AsyncClient(transport=fixture_transport(fixtures)) if fixtures is not None else None
 
     async def no_sleep(_: float) -> None:
         return None
 
+    evidence = MemoryEvidence()
+    know = ModelKnowledge(models, {}, evidence)
     src = TweedehandsSource(cfg, seen=lambda s, i: False, client=client,
                             **({"sleep": no_sleep} if fixtures is not None else {}))
     try:
         listings = await src.fetch()
         today = datetime.now(tz).date()
-        cands = [evaluate(x, cfg, models, today) for x in listings]
+        cands = [evaluate(x, cfg, know, today) for x in listings]
         cap = int(cfg.sources["tweedehands"].get("detail_fetch_cap", 10))
-        for c in [c for c in cands if needs_detail(c)][:cap]:
+        for c in detail_priority(cands, cap):
             if await src.enrich(c.listing):
-                apply_year(c, cfg, models, today)
+                apply_year(c, cfg, know, today)
+        evidence_rows = record_evidence(cands, evidence)
+        for c in cands:  # a second look with this run's evidence
+            if c.year and c.year.status == UNKNOWN:
+                apply_year(c, cfg, know, today)
     finally:
         await src.aclose()
         if client is not None:
             await client.aclose()
 
     passing = [c for c in cands if c.passes]
+    alerts = sorted((Alert(KIND_NEW, c, min_year=cfg.filters.min_year) for c in passing), key=lambda a: a.sort_key)
+    if cfg.alerts.unknown_year_mode == "off":
+        alerts = [a for a in alerts if not a.unknown_year]
+    statuses = Counter(c.year.status for c in cands if c.year)
+    legacy = sum(is_legacy_drop(c) for c in cands)
     print(f"# dry-run {'(fixtures)' if fixtures else '(live)'}: fetched {len(listings)}, "
-          f"would alert {len(passing)}, dropped {len(cands) - len(passing)}\n")
-    for c in passing:
-        print(render(c, cfg))
+          f"would alert {len(alerts)}, dropped {len(cands) - len(passing)}")
+    print(f"# year status (classified listings): {dict(sorted(statuses.items()))}")
+    print(f"# legacy drops: {legacy}; evidence rows: {evidence_rows}; "
+          f"details fetched: {sum(c.listing.detail_fetched for c in cands)}")
+    top = unverified_codes(cands).most_common(10)
+    print(f"# unverified model codes: {', '.join(f'{k} x{v}' for k, v in top) or 'none'}\n")
+    for a in alerts:
+        print(a.text())
+        c = a.candidate
         print(f"  [path={c.classification.path} terms={','.join(c.classification.matched_terms)}"
               f"{' detail' if c.listing.detail_fetched else ''}]\n")
     if show_dropped:
@@ -88,5 +108,3 @@ async def dry_run(cfg: Config, models: ModelTable, fixtures: Path | None = None,
             if not c.passes:
                 print(f"- {c.listing.listing_id} {c.listing.title[:60]!r}: {c.dropped}")
     return 0
-
-

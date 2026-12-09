@@ -73,3 +73,13 @@ def test_env_file_read(monkeypatch, tmp_path):
     env.write_text(f"TELEGRAM_BOT_TOKEN={FAKE_TOKEN}\nTELEGRAM_CHAT_ID=7\nTELEGRAM_ERROR_CHAT_ID=\n")
     s = load_secrets(env)
     assert s.chat_id == "7" and s.error_chat_id is None
+
+
+def test_year_and_unknown_mode(root):
+    cfg = load_config(root / "config.yaml")
+    assert cfg.year.legacy_codes_too_old is True and cfg.year.eprel_enabled is False
+    assert cfg.alerts.unknown_year_mode == "instant" and cfg.alerts.digest_hours == 3
+    raw = base(root)
+    raw["alerts"]["unknown_year_mode"] = "sometimes"
+    with pytest.raises(ConfigError, match="unknown_year_mode"):
+        parse_config(raw)
