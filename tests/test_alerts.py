@@ -1,11 +1,11 @@
 from miele_monitor.alerts import (
-    EPREL_SEARCH_URL,
+    EPREL_GROUPS,
+    EPREL_HOME,
     KIND_DROP,
     KIND_NEW,
     SELLER_QUESTION,
     Alert,
     detect_language,
-    digest_html,
     eprel_link,
 )
 from miele_monitor.classify import Classification
@@ -35,7 +35,7 @@ def test_unknown_alert_has_prefix_question_and_eprel():
     html = a.html()
     assert html.startswith("<b>[?] [NEW] 2ememain</b>")
     assert SELLER_QUESTION["fr"].replace("'", "&#x27;") in html
-    assert "modelIdentifier=WWD320" in html and "EPREL" in html
+    assert '<a href="https://eprel.ec.europa.eu/screen/product/washingmachines2019">EPREL</a>: search <code>WWD320</code>' in html
     assert "&amp;b=2" in html  # URL escaped inside href
     assert "Ask the seller: Bonjour" in a.text()
 
@@ -66,17 +66,23 @@ def test_sort_known_years_first():
     assert [a.sort_key for a in sorted(alerts, key=lambda a: a.sort_key)] == [1, 2]
 
 
-def test_eprel_link_constant_format():
-    # TODO(verify) in alerts.py: update this test together with EPREL_SEARCH_URL once checked in a browser.
-    assert EPREL_SEARCH_URL == "https://eprel.ec.europa.eu/screen/product/{group}?modelIdentifier={model}"
-    assert eprel_link("KFN4795", "fridge") == \
-        "https://eprel.ec.europa.eu/screen/product/refrigeratingappliances2019?modelIdentifier=KFN4795"
+def test_eprel_links():
+    # Verified: the washing machine group page. Unverified groups fall back to the EPREL home page.
+    assert eprel_link("washer") == "https://eprel.ec.europa.eu/screen/product/washingmachines2019"
+    assert eprel_link("washer_dryer") == "https://eprel.ec.europa.eu/screen/product/washingmachines2019"
+    assert eprel_link("fridge") == EPREL_HOME == "https://eprel.ec.europa.eu"
+    assert eprel_link("dryer") == EPREL_HOME
+    assert [t for t, g in EPREL_GROUPS.items() if g.verified] == ["washer", "washer_dryer"]
 
 
-def test_digest_split():
-    msgs = digest_html([Alert(KIND_NEW, cand(title="Miele wasmachine " + str(i))) for i in range(200)], limit=1500)
-    assert len(msgs) > 1 and all(len(m) <= 1500 for m in msgs)
-    assert msgs[0].startswith("<b>[?] Unknown-year digest: 200 listings</b>")
+def test_eprel_fridge_alert_uses_home():
+    a = Alert(KIND_NEW, cand(title="Miele koelkast K 7448", code="K7448", typ="fridge"))
+    assert '<a href="https://eprel.ec.europa.eu">EPREL</a>: search <code>K7448</code>' in a.html()
+
+
+def test_note_line():
+    a = Alert(KIND_NEW, cand(price=850.0, status=LIKELY), old_price=950.0, note="now within your price limit")
+    assert "€ 850 (was € 950) · now within your price limit" in a.text()
 
 
 def test_detail_priority():
@@ -88,3 +94,16 @@ def test_detail_priority():
         x.listing.listing_id = f"m{i}"
     order = detail_priority([a, b, c, d], 3)
     assert [x.listing.listing_id for x in order] == ["m3", "m1", "m0"]
+
+
+def test_test_alert_samples_render(root):
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(root / "scripts"))
+    spec = importlib.util.spec_from_file_location("test_alert_script", root / "scripts" / "test_alert.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    a, b = mod.samples()
+    assert "&lt;sample&gt; &amp; co" in a.html() and "[?]" not in a.html()
+    assert b.html().startswith("<b>[?] [NEW] 2ememain</b>") and "Bonjour" in b.html()

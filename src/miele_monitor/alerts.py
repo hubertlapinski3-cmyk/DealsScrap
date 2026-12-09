@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from urllib.parse import quote
 
 from miele_monitor.classify import norm
 from miele_monitor.models import PRICE_BID_FROM, PRICE_FREE
@@ -25,18 +24,28 @@ SELLER_QUESTION = {
     "fr": "Bonjour, de quelle année date l'appareil ? Pourriez-vous envoyer une photo de la plaque signalétique ?",
 }
 
-# EPREL public product search, one product group per appliance type.
-# TODO(verify): this URL format could not be checked from the build environment (EPREL refuses
-# automated requests there). Open one link in a browser; if it does not show the search result,
-# fix EPREL_SEARCH_URL and EPREL_PRODUCT_GROUPS. tests/test_alerts.py pins the current format.
-EPREL_SEARCH_URL = "https://eprel.ec.europa.eu/screen/product/{group}?modelIdentifier={model}"
-EPREL_PRODUCT_GROUPS = {
-    "washer": "washingmachines2019",
-    "washer_dryer": "washerdriers2019",
-    "dryer": "tumbledriers",
-    "fridge": "refrigeratingappliances2019",
-    "freezer": "refrigeratingappliances2019",
-    "wine_cooler": "refrigeratingappliances2019",
+# EPREL public site. Verified pattern: a product page is
+# https://eprel.ec.europa.eu/screen/product/washingmachines2019/<registration_number>, and the group page
+# https://eprel.ec.europa.eu/screen/product/washingmachines2019 has a search box. A search URL taking a
+# model identifier is NOT verified, so alerts link the group page and print the model code to paste.
+EPREL_HOME = "https://eprel.ec.europa.eu"
+EPREL_GROUP_URL = "https://eprel.ec.europa.eu/screen/product/{group}"
+
+
+@dataclass(frozen=True)
+class EprelGroup:
+    slug: str
+    verified: bool
+
+
+EPREL_GROUPS: dict[str, EprelGroup] = {
+    "washer": EprelGroup("washingmachines2019", True),
+    "washer_dryer": EprelGroup("washingmachines2019", True),  # as instructed; washer-dryers may have their own group
+    # TODO(verify): slugs below are unverified; while verified=False the alert links EPREL_HOME instead.
+    "dryer": EprelGroup("tumbledriers", False),
+    "fridge": EprelGroup("refrigeratingappliances2019", False),
+    "freezer": EprelGroup("refrigeratingappliances2019", False),
+    "wine_cooler": EprelGroup("refrigeratingappliances2019", False),
 }
 
 _FR = ("le", "la", "les", "et", "très", "tres", "est", "avec", "pour", "une", "état", "etat", "vendre", "bon",
@@ -52,9 +61,10 @@ def detect_language(text: str) -> str:
     return "fr" if fr > nl else "nl"
 
 
-def eprel_link(model_code: str, appliance_type: str | None) -> str:
-    group = EPREL_PRODUCT_GROUPS.get(appliance_type or "", "washingmachines2019")
-    return EPREL_SEARCH_URL.format(group=group, model=quote(model_code))
+def eprel_link(appliance_type: str | None) -> str:
+    """The product group page where the model code can be searched; EPREL home if unverified."""
+    g = EPREL_GROUPS.get(appliance_type or "")
+    return EPREL_GROUP_URL.format(group=g.slug) if g and g.verified else EPREL_HOME
 
 
 def price_text(price: float | None, price_type: str) -> str:
@@ -73,6 +83,7 @@ class Alert:
     old_price: float | None = None
     deal_pct: float | None = None
     min_year: int = 2019
+    note: str | None = None  # e.g. "now within your price limit"
 
     @property
     def listing(self):  # noqa: ANN201
@@ -100,6 +111,8 @@ class Alert:
             p += f" (was € {self.old_price:,.0f})".replace(",", ".")
         if self.deal_pct is not None:
             p += f" · {self.deal_pct:.0f}% of median"
+        if self.note and self.note != "rescan":
+            p += f" · {self.note}"
         year = "Year: " + (y.label(self.min_year) if y else "unknown")
         where = x.location or "location unknown"
         if x.distance_km is not None:
@@ -107,11 +120,12 @@ class Alert:
         return [(head, True), (what, False), (p, False), (year, False), (where, False)]
 
     def _extras(self) -> tuple[str | None, str | None]:
+        """Seller question for unknown years; EPREL page for an unverified model code."""
         y = self.candidate.year
         question = SELLER_QUESTION[detect_language(self.listing.text)] if self.unknown_year else None
         eprel = None
         if y and y.model_code and not y.model_verified and not y.legacy:
-            eprel = eprel_link(y.model_code, self.candidate.classification.type)
+            eprel = eprel_link(self.candidate.classification.type)
         return question, eprel
 
     def html(self, limit: int = CAPTION_MAX) -> str:
@@ -121,7 +135,8 @@ class Alert:
         question, eprel = self._extras()
         tail = []
         if eprel:
-            tail.append(f'<a href="{esc(eprel)}">EPREL: check on-market date</a>')
+            code = self.candidate.year.model_code if self.candidate.year else ""
+            tail.append(f'<a href="{esc(eprel)}">EPREL</a>: search <code>{esc(code)}</code>, check on-market start date')
         tail.append(f'<a href="{esc(x.url)}">open listing</a>')
         q = f"Ask the seller:\n<code>{esc(question)}</code>" if question else ""
         fixed = len(head) + sum(len(t) + 1 for t in tail) + 2
@@ -145,27 +160,8 @@ class Alert:
         if question:
             out.append(f"Ask the seller: {question}")
         if eprel:
-            out.append(f"EPREL: {eprel}")
+            code = self.candidate.year.model_code if self.candidate.year else ""
+            out.append(f"EPREL: {eprel} (search {code})")
         out.append(x.url)
         return "\n".join(out)
 
-
-def digest_html(alerts: list[Alert], limit: int = MESSAGE_MAX) -> list[str]:
-    """Unknown-year alerts batched into as few messages as fit."""
-    blocks = []
-    for a in alerts:
-        x = a.listing
-        what = TYPE_LABELS.get(a.candidate.classification.type or "", "?")
-        line = (f"• {esc(what)} · {esc(price_text(x.price_eur, x.price_type))} · {esc(x.location)}"
-                + (f" {x.distance_km:.0f} km" if x.distance_km is not None else "")
-                + f'\n  <a href="{esc(x.url)}">{esc(truncate_html_safe(x.title, 80))}</a>')
-        blocks.append(line)
-    header = f"<b>[?] Unknown-year digest: {len(alerts)} listing{'s' if len(alerts) != 1 else ''}</b>"
-    messages, cur = [], header
-    for b in blocks:
-        if len(cur) + len(b) + 1 > limit:
-            messages.append(cur)
-            cur = header + " (cont.)"
-        cur += "\n" + b
-    messages.append(cur)
-    return messages
