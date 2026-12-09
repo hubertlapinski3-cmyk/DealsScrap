@@ -8,7 +8,10 @@ Headers: browser User-Agent, Accept: application/json. No cookies or auth needed
 Parameters (verified by echo in `searchRequest.originalRequest` and by result counts):
 - query=miele
 - l1CategoryId=537              Electroménager / Elektronische apparatuur (1047 results vs 1347 without)
-- l2CategoryId=...              ignored by the endpoint (result set unchanged); filter on `categoryId` client-side
+- l2CategoryIds=563&l2CategoryIds=562&...   server-side L2 filter (verified: 230 washers alone; 439 for
+                                563+562+3170+544+540 = 230+106+16+60+27). Must be repeated; a comma list returns 400.
+                                The singular `l2CategoryId`, `categoryId` and `l2CategoryKey` are silently ignored.
+                                Found in the search page's own state (`l2CategoryIds` in __NEXT_DATA__).
 - sortBy=SORT_INDEX&sortOrder=DECREASING   newest first (sortOptions also lists OPTIMIZED, PRICE)
 - limit=30                      hard cap: limit=50 or 100 still returns 30
 - offset=0,30,...               paging; maxAllowedPageNumber=45
@@ -35,5 +38,12 @@ sellerInformation is present but never stored.
 Detail page (vipUrl, HTML): full description in `div.Description-module-description`;
 `window.__CONFIG__ = {"listing": {... "stats": {"since": "2026-12-08T23:11:59Z"}}}` gives the
 exact posting time and category.
+
+Search page fallback: https://www.2ememain.be/l/electromenager/lave-linge/q/miele/ embeds the same search
+response in <script id="__NEXT_DATA__"> at props.pageProps.searchRequestAndResponse; the Playwright fallback
+reads the page's own /lrp/api/search XHR first and this embedded copy second.
+
+Relative date forms seen: FR "Aujourd'hui", "Hier", "Avant-hier", "6 déc. 26"; NL "Vandaag", "Gisteren",
+"Eergisteren". "Avant-hier" was not in the first notes.
 
 Fixtures in tests/fixtures/ are raw responses with seller name/id/profile links replaced by REDACTED/0.
