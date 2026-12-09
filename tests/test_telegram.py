@@ -92,3 +92,17 @@ async def test_caption_limit_enforced():
     with pytest.raises(ValueError):
         await tg.send_photo("42", "https://img", "x" * (CAPTION_MAX + 1))
     await tg.aclose()
+
+
+def test_traceback_redacted():
+    from miele_monitor.logsetup import RedactingFormatter
+
+    register_secret(FAKE_TOKEN)
+    try:
+        raise RuntimeError(f"failed {BASE}/getUpdates")
+    except RuntimeError:
+        import sys
+
+        rec = logging.LogRecord("x", logging.ERROR, __file__, 1, "boom", None, sys.exc_info())
+    out = RedactingFormatter("%(message)s").format(rec)
+    assert "RuntimeError" in out and FAKE_TOKEN not in out

@@ -306,22 +306,24 @@ def test_commands_auth(cmds):
 
 def test_pause_resume(cmds):
     store, h = cmds
-    assert h.handle(42, "/pause facebook") == "paused: facebook"
+    assert h.handle(42, "/pause facebook") == "paused: facebook. Now: 2ememain active, facebook paused"
     assert h.is_paused("facebook") and not h.is_paused("2ememain")
-    assert h.handle(42, "/resume all") == "resumed: 2ememain, facebook"
+    assert h.handle(42, "/resume all") == "resumed: 2ememain, facebook. Now: 2ememain active, facebook active"
+    assert h.pop_actions() == [("resume", ["2ememain", "facebook"])]
     assert not h.is_paused("facebook")
     assert "unknown source" in h.handle(42, "/pause ebay")
 
 
 def test_runtime_settings(cmds):
     store, h = cmds
-    assert h.handle(42, "/maxprice dryer 650") == "max price for dryer: €650"
+    assert h.handle(42, "/maxprice dryer 650") == "max price for dryer: €650 (config: €900)"
     assert "usage" in h.handle(42, "/maxprice toaster 1")
     assert h.handle(42, "/radius 35").startswith("radius: 35 km")
-    assert h.handle(42, "/unknown off") == "unknown-year listings: off"
-    assert h.handle(42, "/unknown digest") == "unknown-year alerts: digest"
+    assert h.handle(42, "/unknown off") == "unknown-year alerts: off"
+    assert h.handle(42, "/unknown digest") == "unknown-year alerts: digest, every 3 h"
+    assert store.get_setting("unknown_year_mode") == "digest"
     ov = load_overrides(store)
-    assert ov.max_price_eur == {"dryer": 650.0} and ov.max_distance_km == 35 and ov.send_unknown_year is False
+    assert ov.max_price_eur == {"dryer": 650.0} and ov.max_distance_km == 35
     assert "max dryer €650" in h.handle(42, "/status")
 
 
@@ -352,7 +354,7 @@ def test_status_and_last(cmds):
     st = h.handle(42, "/status")
     assert "fetched 60, new 3, alerted 2, legacy dropped 4" in st and "4 legacy dropped" in st
     assert "[NEW] 2ememain | Washer" in h.handle(42, "/last 3")
-    assert h.handle(42, "/test") and h.test_requested
+    assert h.handle(42, "/test") and h.pop_actions() == [("test", [])]
 
 
 def test_evidence_store_interface():
