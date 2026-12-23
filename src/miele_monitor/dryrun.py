@@ -12,8 +12,10 @@ import httpx
 
 from miele_monitor.alerts import KIND_NEW, Alert
 from miele_monitor.config import Config
-from miele_monitor.pipeline import Candidate, apply_year, detail_priority, evaluate, is_legacy_drop
+from miele_monitor.deals import Dealer, load_prices
+from miele_monitor.pipeline import Candidate, apply_year, detail_priority, evaluate, is_legacy_drop, rate
 from miele_monitor.sources.tweedehands import TweedehandsSource
+from miele_monitor.store import Store
 from miele_monitor.year import UNKNOWN, MemoryEvidence, ModelKnowledge, ModelTable, Observation
 
 log = logging.getLogger(__name__)
@@ -79,6 +81,9 @@ async def dry_run(cfg: Config, models: ModelTable, fixtures: Path | None = None,
         for c in cands:  # a second look with this run's evidence
             if c.year and c.year.status == UNKNOWN:
                 apply_year(c, cfg, know, today)
+        dealer = Dealer(load_prices(), Store(":memory:"), cfg.deals, cfg.requirements.dishwasher_built_in_only)
+        for c in cands:
+            rate(c, dealer, datetime.now(tz), cfg.alerts.only_deals)
     finally:
         await src.aclose()
         if client is not None:

@@ -1,0 +1,30 @@
+.dealsscrap {
+  position: absolute; z-index: 5; top: 8px; left: 8px; max-width: calc(100% - 16px); box-sizing: border-box;
+  display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 5px 9px; border-radius: 6px;
+  background: #59635e; color: #fff; font: 13px/1.35 system-ui, sans-serif; text-align: left;
+}
+.dealsscrap strong { font-size: 15px; color: #fff; }
+.dealsscrap span { color: #fff; }
+.dealsscrap button {
+  flex-basis: 100%; padding: 2px 0; border: 0; background: none; color: #fff; font: inherit;
+  text-align: left; text-decoration: underline; cursor: pointer;
+}
+.dealsscrap button:focus-visible { outline: 2px solid #fff; }
+.dealsscrap-good { background: #1c7a43; }
+.dealsscrap-good_unconfirmed { background: #2b6a86; }
+.dealsscrap-fair { background: #8a6410; }
+.dealsscrap-high { background: #a33a2c; }
+/* On the listing's own page the sticker follows the title instead of covering it. */
+h1 ~ .dealsscrap { position: static; margin: 8px 0; width: fit-content; }
+.dealsscrap-banner {
+  position: fixed; z-index: 9999; left: 16px; bottom: 16px; max-width: 320px; padding: 10px 14px;
+  border-radius: 6px; background: #1c2320; color: #fff; font: 14px/1.4 system-ui, sans-serif;
+}
+.dealsscrap em { font-style: normal; font-weight: 600; color: #fff; text-decoration: underline 2px; text-underline-offset: 3px; }
+.dealsscrap-faded { opacity: .25; }
+.dealsscrap-faded:hover, .dealsscrap-faded:focus-visible { opacity: 1; }
+.dealsscrap-bar {
+  position: fixed; z-index: 9998; right: 16px; bottom: 16px; display: grid; gap: 4px; padding: 10px 14px;
+  border-radius: 6px; background: #1c2320; color: #fff; font: 14px/1.4 system-ui, sans-serif;
+}
+.dealsscrap-bar label { display: flex; gap: 8px; align-items: center; cursor: pointer; }

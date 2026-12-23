@@ -1,7 +1,7 @@
 """Appliance type detection and exclusions (NL / FR / EN).
 
 Order (see README):
-1. The listing must mention Miele.
+1. The listing must mention a configured brand (title, description, or text read on the photo).
 2. The source's category route decides first: a known category gives the type,
    an excluded category drops the listing, anything else falls back to keywords.
 3. Keyword type: title first, then description; the longest matching term wins.
@@ -38,6 +38,11 @@ TYPE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "freezer": ("diepvries", "diepvriezer", "vriezer", "vrieskast", "congélateur", "congelateur", "freezer"),
     "wine_cooler": ("wijnkoeler", "wijnklimaatkast", "cave à vin", "cave a vin", "wine cooler", "wine fridge"),
 }
+# Only used when dishwashers are wanted; otherwise these words stay in PRODUCT_EXCLUSIONS.
+DISHWASHER_KEYWORDS = ("vaatwasser", "vaatwasmachine", "afwasmachine", "lave-vaisselle", "lave vaisselle",
+                       "dishwasher")
+# Never an appliance we want, even when the title contains a type keyword ("pressure washer", toys).
+HARD_EXCLUSIONS = ("pressure washer", "hogedrukreiniger", "nettoyeur haute pression", "speelgoed", "jouet", "toy")
 # Some longer phrases contain a shorter term of another type: the longest match wins.
 
 PRODUCT_EXCLUSIONS: tuple[str, ...] = (
@@ -71,30 +76,39 @@ def _term_re(term: str) -> re.Pattern[str]:
 
 
 _TYPE_RES = [(t, term, _term_re(term)) for t, terms in TYPE_KEYWORDS.items() for term in terms]
-_MIELE = re.compile(r"(?<![a-z])miele(?![a-z])")
+_DISH_RES = [("dishwasher", term, _term_re(term)) for term in DISHWASHER_KEYWORDS]
+_BRAND_RES = {b: re.compile(rf"(?<![a-z]){b}(?![a-z])") for b in ("miele", "bosch")}
 
 
 @dataclass
 class Classification:
     type: str | None
-    path: str  # "category" | "keywords" | "category-excluded" | "no-miele" | "no-type" | "excluded"
+    path: str  # "category" | "keywords" | "category-excluded" | "no-brand" | "no-type" | "excluded"
     matched_terms: list[str] = field(default_factory=list)
     excluded_reason: str | None = None
+    brand: str | None = None
 
     @property
     def accepted(self) -> bool:
         return self.type is not None and self.excluded_reason is None
 
 
-def mentions_miele(listing: Listing) -> bool:
-    return bool(_MIELE.search(norm(listing.title)) or _MIELE.search(norm(listing.description)))
+def find_brand(listing: Listing, brands: tuple[str, ...] = ("miele",)) -> str | None:
+    """The wanted brand the listing names: title first, then description, then the photo text."""
+    for text in (listing.title, listing.description, listing.photo_text):
+        t = norm(text)
+        hits = [(m.start(), b) for b in brands if (m := _BRAND_RES[b].search(t))]
+        if hits:
+            return min(hits)[1]
+    return None
 
 
-def keyword_type(text: str, allowed: tuple[str, ...] | None = None) -> tuple[str | None, list[str]]:
+def keyword_type(text: str, allowed: tuple[str, ...] | None = None,
+                 dishwashers: bool = False) -> tuple[str | None, list[str]]:
     """Longest matching term wins; ties go to the earliest position."""
     t = norm(text)
     hits: list[tuple[int, int, str, str]] = []
-    for typ, term, rx in _TYPE_RES:
+    for typ, term, rx in _TYPE_RES + (_DISH_RES if dishwashers else []):
         if allowed is not None and typ not in allowed:
             continue
         for m in rx.finditer(t):
@@ -139,8 +153,8 @@ def find_product_exclusion(title: str) -> str | None:
 def is_part_listing(title: str) -> str | None:
     """A listing that sells a part, judged from the title only."""
     t = norm(title)
-    t_wo_miele = re.sub(r"^\W*miele\W+", "", t)
-    appliance = r"(?:miele|" + "|".join(re.escape(term) for _, term, _ in _TYPE_RES) + r")"
+    t_wo_miele = re.sub(r"^\W*(?:miele|bosch)\W+", "", t)
+    appliance = r"(?:miele|bosch|" + "|".join(re.escape(term) for _, term, _ in _TYPE_RES) + r")"
     for w in PART_WORDS:
         wr = re.escape(w)
         if re.match(r"^\W*" + wr + r"(?![\w])", t_wo_miele):
@@ -152,32 +166,45 @@ def is_part_listing(title: str) -> str | None:
 
 
 def classify(listing: Listing, *, route_kind: str, route_type: str | None = None,
-             route_allowed: tuple[str, ...] | None = None, exclude_words: list[str] | None = None) -> Classification:
+             route_allowed: tuple[str, ...] | None = None, exclude_words: list[str] | None = None,
+             brands: tuple[str, ...] = ("miele",), dishwashers: bool = False) -> Classification:
     """route_kind is the source's category decision: 'type', 'exclude' or 'keywords'."""
-    if not mentions_miele(listing):
-        return Classification(None, "no-miele", excluded_reason="no Miele mention")
+    brand = find_brand(listing, brands)
+    if brand is None:
+        return Classification(None, "no-brand", excluded_reason="no " + " or ".join(b.title() for b in brands) + " mention")
+    c = _classify_type(listing, route_kind, route_type, route_allowed, exclude_words or [], dishwashers)
+    c.brand = brand
+    return c
+
+
+def _classify_type(listing: Listing, route_kind: str, route_type: str | None, route_allowed: tuple[str, ...] | None,
+                   exclude_words: list[str], dishwashers: bool) -> Classification:
     if route_kind == "exclude":
         return Classification(None, "category-excluded", excluded_reason=f"category {listing.category_id}")
 
-    title_type, title_terms = keyword_type(listing.title, route_allowed)
+    title_type, title_terms = keyword_type(listing.title, route_allowed, dishwashers)
     if route_kind == "type":
         typ, path = route_type, "category"
-        terms = title_terms or keyword_type(listing.description)[1]
+        terms = title_terms or keyword_type(listing.description, None, dishwashers)[1]
     else:
         typ, terms = title_type, title_terms
         if typ is None:
-            typ, terms = keyword_type(listing.description, route_allowed)
+            typ, terms = keyword_type(listing.description, route_allowed, dishwashers)
         path = "keywords"
         if typ is None:
             return Classification(None, "no-type", excluded_reason="no appliance keyword")
 
+    title = norm(listing.title)
+    hard = next((w for w in HARD_EXCLUSIONS if _term_re(w).search(title)), None)
+    if hard:
+        return Classification(typ, "excluded", terms, f"product: {hard}")
     product = find_product_exclusion(listing.title)
     if product and title_type is None:
         return Classification(typ, "excluded", terms, f"product: {product}")
     part = is_part_listing(listing.title)
     if part:
         return Classification(typ, "excluded", terms, f"part: {part}")
-    word = find_exclude_word(listing.text, exclude_words or [])
+    word = find_exclude_word(listing.text, exclude_words)
     if word:
         return Classification(typ, "excluded", terms, f"exclude word: {word}")
     return Classification(typ, path, terms)

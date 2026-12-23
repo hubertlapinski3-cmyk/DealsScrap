@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-APPLIANCE_TYPES: tuple[str, ...] = ("washer", "dryer", "washer_dryer", "fridge", "freezer", "wine_cooler")
+APPLIANCE_TYPES: tuple[str, ...] = ("washer", "dryer", "washer_dryer", "fridge", "freezer", "wine_cooler",
+                                    "dishwasher")
 
 # Normalised price types across sources.
 PRICE_FIXED = "fixed"
@@ -45,6 +46,8 @@ class Listing:
     commercial: bool = False
     promoted: bool = False
     detail_fetched: bool = False
+    photo_text: str = ""  # text read on the listing photo (OCR), used for brand, model and year
+    photo_range: tuple[int, int] | None = None  # build years of look-alike photos, weakest evidence
     raw: dict[str, Any] = field(default_factory=dict, repr=False)  # in memory only, never persisted
 
     @property

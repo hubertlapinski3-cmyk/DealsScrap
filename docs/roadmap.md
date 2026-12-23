@@ -1,11 +1,13 @@
 # Roadmap
 
-M6 (next, after 2ememain has run cleanly for a few days): Facebook Marketplace source behind
-`sources.facebook.enabled`, manual login script, checkpoint detection, fixtures, tests.
+M6 (done differently): Facebook Marketplace through a browser add-on that reads what you display, instead of an
+unattended logged-in scraper.
 
-M7: deal scoring from price history, README completion.
+M7 (done): deal rating against shop prices and comparable listings.
 
-## M8 (optional, not built): photo-based year detection
+M8 (done, free and local): text on photos and look-alike photos, see photos.py.
+
+## Paid alternative for M8 (not built)
 
 For `[?]` candidates within price limits only:
 - send up to 3 listing photos to the Claude API (vision) to read a model code or type plate and to

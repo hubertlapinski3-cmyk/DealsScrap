@@ -2,23 +2,34 @@ location:
   postcode: "1000"
   lat: 50.8503
   lon: 4.3517
-  max_distance_km: 60
+  max_distance_km: 200          # all of Belgium from Brussels
+brands: [miele, bosch]
 categories:
   washer: true
   dryer: true
   washer_dryer: true
-  fridge: true
-  freezer: true
+  dishwasher: true
+  fridge: false
+  freezer: false
   wine_cooler: false
 filters:
-  max_price_eur: {washer: 900, dryer: 900, washer_dryer: 1200, fridge: 1500, freezer: 900}
+  max_price_eur: {}             # no fixed budget: the deal rating decides (/maxprice still works)
   min_price_eur: 30
-  min_year: 2019
+  min_year: 2018                # 2018 included
   send_unknown_year: true
   exclude_words: [defect, kapot, "voor onderdelen", onderdelen, "pour pièces", "en panne", "hors service", "niet werkend", "ne fonctionne pas", gezocht, recherche, "te koop gevraagd"]
+requirements:                   # only a clear contradiction drops a listing, the rest is marked "to check"
+  max_capacity_kg: 10           # washers and washer-dryers
+  dryer_heat_pump_only: true
+  dishwasher_built_in_only: true   # 45 and 60 cm both accepted
+  front_loading_only: true
+deals:                          # good deal = both: at most this share of the new price, and below the median
+  max_pct_of_new: 50
+  min_comparables: 5
+  comparable_days: 60
 sources:
-  tweedehands: {enabled: true, interval_min: 10, jitter_sec: 120, domain: "www.2ememain.be", include_business_ads: false, query_without_category: true, detail_fetch_cap: 10, playwright_fallback: false}
-  facebook: {enabled: false, interval_min: 45, jitter_sec: 600, city_slug: "brussels", radius_km: 60}
+  tweedehands: {enabled: true, interval_min: 280, jitter_sec: 960, max_pages: 5, domain: "www.2ememain.be", include_business_ads: false, query_without_category: false, detail_fetch_cap: 10, playwright_fallback: false}
+  # Facebook has no unattended source: the browser add-on (extension/) reads what you display yourself.
 alerts:
   price_drop_min_pct: 10
   deal_threshold_pct: 75
@@ -26,8 +37,11 @@ alerts:
   heartbeat_time: "09:00"
   unknown_year_mode: instant   # instant | digest | off
   digest_hours: 3
+  only_deals: true              # Telegram only for good deals; the list shows everything
 year:
   legacy_codes_too_old: true   # W/T + 4 digits, Novotronic, Softtronic, Navitronic -> too_old (laundry only)
 year_sources:
   eprel: {enabled: false}      # stub; needs EPREL_API_KEY in .env, see README
+web: {host: "0.0.0.0", port: 8787}   # reachable at home, token required; "127.0.0.1" = this computer only
+photos: {enabled: true, per_run_cap: 10, min_similarity: 0.93, min_neighbours: 3}   # needs pip install '.[photos]'
 timezone: Europe/Brussels

@@ -50,6 +50,7 @@ CATEGORY_TYPES: dict[int, str] = {
     544: "fridge",  # Réfrigérateurs & Frigos / Koelkasten
     540: "freezer",  # Congélateurs / Diepvriezers
 }
+L2_DISHWASHER = 560  # only when dishwashers are wanted, otherwise excluded below
 # categoryId whose type must be decided from keywords (Jardin > Sèche-linge & Lave-linge).
 CATEGORY_KEYWORD_TYPES: dict[int, tuple[str, ...]] = {2899: ("washer_dryer", "dryer", "washer")}
 # Hard exclusions by category: dishwashers, vacuums, ovens, hobs, coffee machines and accessories, parts.
@@ -67,7 +68,9 @@ class CategoryRoute:
     allowed: tuple[str, ...] | None = None  # ROUTE_KEYWORDS: restrict keyword result, None = any
 
 
-def route_category(category_id: int | None) -> CategoryRoute:
+def route_category(category_id: int | None, dishwashers: bool = False) -> CategoryRoute:
+    if dishwashers and category_id == L2_DISHWASHER:
+        return CategoryRoute(ROUTE_TYPE, "dishwasher")
     if category_id in CATEGORY_TYPES:
         return CategoryRoute(ROUTE_TYPE, CATEGORY_TYPES[category_id])
     if category_id in CATEGORY_EXCLUDED:
@@ -78,7 +81,8 @@ def route_category(category_id: int | None) -> CategoryRoute:
 
 
 def l2_ids_for_types(types: list[str]) -> list[int]:
-    return [cid for cid, t in CATEGORY_TYPES.items() if t in types]
+    return [cid for cid, t in CATEGORY_TYPES.items() if t in types] + (
+        [L2_DISHWASHER] if "dishwasher" in types else [])
 
 
 # ---------------------------------------------------------------- dates
@@ -366,6 +370,7 @@ class TweedehandsSource(Source):
         if not re.fullmatch(r"www\.(2ememain|2dehands)\.be", self.domain):
             raise ValueError(f"unsupported domain {self.domain!r}")
         self.include_business_ads = bool(extra.get("include_business_ads", False))
+        self.max_pages = max(1, min(int(extra.get("max_pages", MAX_PAGES)), 10))
         self.query_b = bool(extra.get("query_without_category", True))
         self.playwright_fallback = bool(extra.get("playwright_fallback", False))
         self.cfg = cfg
@@ -427,9 +432,9 @@ class TweedehandsSource(Source):
                 await self._sleep(self._backoff * (3 ** attempt))
         raise SourceError(last or "request failed")
 
-    def search_params(self, *, with_category: bool, offset: int) -> list[tuple[str, str]]:
+    def search_params(self, *, with_category: bool, offset: int, brand: str = "miele") -> list[tuple[str, str]]:
         p: list[tuple[str, str]] = [
-            ("query", "miele"),
+            ("query", brand),
             ("limit", str(PAGE_SIZE)),
             ("offset", str(offset)),
             ("sortBy", "SORT_INDEX"),
@@ -447,8 +452,8 @@ class TweedehandsSource(Source):
         r = self.radius_km()
         return float(r) if r else self.cfg.location.max_distance_km
 
-    async def search(self, *, with_category: bool, offset: int) -> list[Listing]:
-        r = await self._get(SEARCH_PATH, self.search_params(with_category=with_category, offset=offset),
+    async def search(self, *, with_category: bool, offset: int, brand: str = "miele") -> list[Listing]:
+        r = await self._get(SEARCH_PATH, self.search_params(with_category=with_category, offset=offset, brand=brand),
                             "application/json")
         try:
             data = r.json()
@@ -457,10 +462,15 @@ class TweedehandsSource(Source):
         return parse_search(data, self.domain, datetime.now(self.tz).date(), self.include_business_ads)
 
     async def _run_query(self, with_category: bool) -> list[Listing]:
-        page1 = await self.search(with_category=with_category, offset=0)
-        out = list(page1)
-        if page1 and len(page1) >= PAGE_SIZE - 5 and all(not self.seen(SOURCE, x.listing_id) for x in page1):
-            out += await self.search(with_category=with_category, offset=PAGE_SIZE)
+        """Newest first, brand by brand; goes one page deeper while everything on the page is new."""
+        out: list[Listing] = []
+        for brand in self.cfg.brands:
+            for n in range(self.max_pages):
+                page = await self.search(with_category=with_category, offset=n * PAGE_SIZE, brand=brand)
+                out += page
+                organic = [x for x in page if not x.promoted] if n or self.max_pages > MAX_PAGES else page
+                if len(page) < PAGE_SIZE - 5 or any(self.seen(SOURCE, x.listing_id) for x in organic):
+                    break
         return out
 
     async def fetch(self) -> list[Listing]:
@@ -490,9 +500,21 @@ class TweedehandsSource(Source):
         from miele_monitor.sources.tweedehands_browser import browser_search
 
         loc = self.cfg.location
-        data = await browser_search(self.domain, with_category, loc.postcode, int(self.effective_radius_km() * 1000))
-        # The page covers all of L1 537; excluded categories are dropped by classification.
-        return parse_search(data, self.domain, datetime.now(self.tz).date(), self.include_business_ads)
+        out: list[Listing] = []
+        for brand in self.cfg.brands:
+            data = await browser_search(self.domain, with_category, loc.postcode,
+                                        int(self.effective_radius_km() * 1000), brand)
+            # The page covers all of L1 537; excluded categories are dropped by classification.
+            out += parse_search(data, self.domain, datetime.now(self.tz).date(), self.include_business_ads)
+        return out
+
+    async def fetch_image(self, url: str) -> bytes | None:
+        host = httpx.URL(url).host
+        if not url.startswith("https://") or not re.fullmatch(r"([a-z0-9-]+\.)*(2dehands|2ememain|marktplaats)\.(com|be|nl)", host):
+            return None
+        await self._polite_delay()
+        r = await self._client.get(url, headers={"Accept": "image/jpeg,image/png,image/webp"})
+        return r.content if r.status_code == 200 and len(r.content) <= 8_000_000 else None
 
     async def enrich(self, listing: Listing) -> bool:
         """Fetch the detail page; never raises (a detail failure must not block an alert)."""

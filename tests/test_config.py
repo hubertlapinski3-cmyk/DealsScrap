@@ -8,11 +8,11 @@ from tests.conftest import FAKE_TOKEN
 
 
 def base(root):
-    return yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((root / "tests" / "fixtures" / "config_miele.yaml").read_text(encoding="utf-8"))
 
 
 def test_repo_config_loads(root):
-    cfg = load_config(root / "config.yaml")
+    cfg = load_config(root / "tests" / "fixtures" / "config_miele.yaml")
     assert cfg.location.postcode == "1000"
     assert cfg.filters.min_year == 2019
     assert "wine_cooler" not in cfg.enabled_types()
@@ -76,7 +76,7 @@ def test_env_file_read(monkeypatch, tmp_path):
 
 
 def test_year_and_unknown_mode(root):
-    cfg = load_config(root / "config.yaml")
+    cfg = load_config(root / "tests" / "fixtures" / "config_miele.yaml")
     assert cfg.year.legacy_codes_too_old is True and cfg.year.eprel_enabled is False
     assert cfg.alerts.unknown_year_mode == "instant" and cfg.alerts.digest_hours == 3
     raw = base(root)

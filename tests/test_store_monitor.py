@@ -74,7 +74,7 @@ class FakeTG:
 
 @pytest.fixture
 def cfg(root):
-    c = load_config(root / "config.yaml")
+    c = load_config(root / "tests" / "fixtures" / "config_miele.yaml")
     c.sources["2ememain"] = c.sources["tweedehands"]
     return c
 

@@ -109,7 +109,7 @@ def test_signals_recorded():
     ("Inbouwfrigo Miele K 7448 C", ["K7448"]),
     ("Miele FN 28263 ws", ["FN28263"]),
     ("Miele W1 Excellence 8 kg", []),
-    ("Miele G7200 lave-vaisselle", []),
+    ("Miele G7200 lave-vaisselle", ["G7200"]),
     ("Miele 1600 toeren", []),
 ])
 def test_extract_model_codes(text, codes):

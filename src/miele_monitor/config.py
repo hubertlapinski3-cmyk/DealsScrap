@@ -51,6 +51,38 @@ class SourceConfig:
         return self.extra.get(key, default)
 
 
+@dataclass
+class Requirements:
+    """What the buyer wants; None or False means no requirement."""
+
+    max_capacity_kg: float | None = None  # washers and washer-dryers
+    dryer_heat_pump_only: bool = False
+    dishwasher_built_in_only: bool = False
+    front_loading_only: bool = False
+
+
+@dataclass
+class DealConfig:
+    max_pct_of_new: float = 50.0
+    min_comparables: int = 5
+    comparable_days: int = 60
+
+
+@dataclass
+class WebConfig:
+    host: str = "127.0.0.1"
+    port: int = 8787
+
+
+@dataclass
+class PhotoConfig:
+    enabled: bool = False
+    per_run_cap: int = 10
+    min_similarity: float = 0.93  # different machines score up to about 0.92 with this model
+    min_neighbours: int = 3
+
+
+KNOWN_BRANDS = ("miele", "bosch")
 UNKNOWN_YEAR_MODES = ("instant", "digest", "off")
 
 
@@ -62,6 +94,7 @@ class Alerts:
     heartbeat_time: str
     unknown_year_mode: str = "instant"
     digest_hours: float = 3.0
+    only_deals: bool = False  # alert only listings rated as a good deal
 
 
 @dataclass
@@ -80,6 +113,11 @@ class Config:
     timezone: str
     data_dir: Path = Path("data")
     year: YearConfig = field(default_factory=YearConfig)
+    brands: tuple[str, ...] = ("miele",)
+    requirements: Requirements = field(default_factory=Requirements)
+    deals: DealConfig = field(default_factory=DealConfig)
+    web: WebConfig = field(default_factory=WebConfig)
+    photos: PhotoConfig = field(default_factory=PhotoConfig)
 
     def enabled_types(self) -> list[str]:
         return [t for t in APPLIANCE_TYPES if self.categories.get(t)]
@@ -181,6 +219,7 @@ def parse_config(raw: dict[str, Any]) -> Config:
         heartbeat_time=hb,
         unknown_year_mode=mode,
         digest_hours=_num(a.get("digest_hours", 3), "alerts.digest_hours", 0.25),
+        only_deals=_bool(a.get("only_deals", False), "alerts.only_deals"),
     )
 
     y = raw.get("year") or {}
@@ -188,6 +227,34 @@ def parse_config(raw: dict[str, Any]) -> Config:
     year_cfg = YearConfig(
         legacy_codes_too_old=_bool(y.get("legacy_codes_too_old", True), "year.legacy_codes_too_old"),
         eprel_enabled=_bool((ys.get("eprel") or {}).get("enabled", False), "year_sources.eprel.enabled"),
+    )
+
+    brands_raw = raw.get("brands", ["miele"])
+    if not isinstance(brands_raw, list) or not brands_raw or any(b not in KNOWN_BRANDS for b in brands_raw):
+        raise ConfigError(f"brands must be a non-empty list out of {KNOWN_BRANDS}, got {brands_raw!r}")
+    rq = raw.get("requirements") or {}
+    cap_kg = rq.get("max_capacity_kg")
+    requirements = Requirements(
+        max_capacity_kg=None if cap_kg is None else _num(cap_kg, "requirements.max_capacity_kg", 1),
+        dryer_heat_pump_only=_bool(rq.get("dryer_heat_pump_only", False), "requirements.dryer_heat_pump_only"),
+        dishwasher_built_in_only=_bool(rq.get("dishwasher_built_in_only", False),
+                                       "requirements.dishwasher_built_in_only"),
+        front_loading_only=_bool(rq.get("front_loading_only", False), "requirements.front_loading_only"),
+    )
+    d = raw.get("deals") or {}
+    deals = DealConfig(
+        max_pct_of_new=_num(d.get("max_pct_of_new", 50), "deals.max_pct_of_new", 1),
+        min_comparables=int(_num(d.get("min_comparables", 5), "deals.min_comparables", 1)),
+        comparable_days=int(_num(d.get("comparable_days", 60), "deals.comparable_days", 1)),
+    )
+    w = raw.get("web") or {}
+    web = WebConfig(host=str(w.get("host", "127.0.0.1")), port=int(_num(w.get("port", 8787), "web.port", 1)))
+    ph = raw.get("photos") or {}
+    photos = PhotoConfig(
+        enabled=_bool(ph.get("enabled", False), "photos.enabled"),
+        per_run_cap=int(_num(ph.get("per_run_cap", 10), "photos.per_run_cap", 0)),
+        min_similarity=_num(ph.get("min_similarity", 0.93), "photos.min_similarity", 0),
+        min_neighbours=int(_num(ph.get("min_neighbours", 3), "photos.min_neighbours", 1)),
     )
 
     tz = str(raw.get("timezone", "Europe/Brussels"))
@@ -198,7 +265,8 @@ def parse_config(raw: dict[str, Any]) -> Config:
     except Exception as e:  # noqa: BLE001
         raise ConfigError(f"unknown timezone {tz!r}") from e
 
-    return Config(location, categories, filters, sources, alerts, tz, Path(raw.get("data_dir", "data")), year_cfg)
+    return Config(location, categories, filters, sources, alerts, tz, Path(raw.get("data_dir", "data")), year_cfg,
+                  tuple(brands_raw), requirements, deals, web, photos)
 
 
 def load_config(path: str | Path = "config.yaml") -> Config:

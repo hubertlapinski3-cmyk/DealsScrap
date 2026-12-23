@@ -17,7 +17,8 @@ KIND_DEAL = "DEAL"
 
 SOURCE_TAGS = {"2ememain": "2ememain", "facebook": "FB"}
 TYPE_LABELS = {"washer": "Washer", "dryer": "Dryer", "washer_dryer": "Washer-dryer", "fridge": "Fridge",
-               "freezer": "Freezer", "wine_cooler": "Wine cooler"}
+               "freezer": "Freezer", "wine_cooler": "Wine cooler",
+               "dishwasher": "Dishwasher"}
 
 SELLER_QUESTION = {
     "nl": "Hallo, van welk bouwjaar is het toestel? Kunt u een foto sturen van het typeplaatje?",
@@ -104,6 +105,8 @@ class Alert:
         y = c.year
         head = ("[?] " if self.unknown_year else "") + f"[{self.kind}] {SOURCE_TAGS.get(x.source, x.source)}"
         what = TYPE_LABELS.get(c.classification.type or "", c.classification.type or "?")
+        if c.classification.brand:
+            what = f"{c.classification.brand.title()} {what.lower()}"
         if y and y.model_code:
             what += f" · {y.model_code}"
         p = price_text(x.price_eur, x.price_type)
@@ -114,10 +117,23 @@ class Alert:
         if self.note and self.note != "rescan":
             p += f" · {self.note}"
         year = "Year: " + (y.label(self.min_year) if y else "unknown")
+        if y and y.range_known and y.status != CONFIRMED:
+            lo, hi = y.range_min, y.range_max
+            year += f" [{lo or '?'}-{hi or 'now'}{', look-alike photos' if y.range_from_photo else ''}]"
         where = x.location or "location unknown"
         if x.distance_km is not None:
             where += f" · {x.distance_km:.0f} km"
-        return [(head, True), (what, False), (p, False), (year, False), (where, False)]
+        lines = [(head, True), (what, False), (p, False), (year, False), (where, False)]
+        if c.deal and c.deal.pct_of_new is not None:
+            d = c.deal
+            kind = "new price" if d.new and d.new.exact else "price of a similar new model"
+            t = f"{d.pct_of_new:.0f}% of the {kind}"
+            t += (f", median of {d.comparable_count} similar listings € {d.comparable_median:.0f}"
+                  if d.comparable_median is not None else f", only {d.comparable_count} similar listings")
+            lines.insert(3, ({"good": "Good deal: ", "good_unconfirmed": "Possible good deal: "}.get(d.rating, "") + t, False))
+        if c.specs and c.specs.to_check:
+            lines.append(("To check: " + ", ".join(c.specs.to_check), False))
+        return lines
 
     def _extras(self) -> tuple[str | None, str | None]:
         """Seller question for unknown years; EPREL page for an unverified model code."""

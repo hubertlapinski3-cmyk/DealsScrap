@@ -97,5 +97,9 @@ class Source(abc.ABC):
         """Optionally fill in the full description and exact time. Never raises."""
         return False
 
+    async def fetch_image(self, url: str) -> bytes | None:
+        """The listing photo, or None when this source does not download photos."""
+        return None
+
     async def aclose(self) -> None:
         return None

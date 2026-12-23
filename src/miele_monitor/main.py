@@ -4,6 +4,7 @@ python -m miele_monitor               run 24/7 (scheduler, Telegram commands, he
 python -m miele_monitor --once        run every enabled source once, send alerts, exit
 python -m miele_monitor --seed-only   store current listings without alerting, exit
 python -m miele_monitor --dry-run     run sources once, print would-be alerts, send and store nothing
+python -m miele_monitor --web         local server for the browser add-on and the sorted list
 python -m miele_monitor --check       validate config, models.yaml and secrets, exit
 """
 
@@ -33,8 +34,21 @@ def build_sources(cfg: Config, store):  # noqa: ANN001, ANN201
         sources[src.name] = src
     fb = cfg.sources.get("facebook")
     if fb and fb.enabled:
-        log.warning("sources.facebook.enabled is true, but the Facebook source arrives in M6; ignored")
+        log.warning("sources.facebook.enabled is true, but there is no unattended Facebook source; use the browser add-on (extension/)")
     return sources
+
+
+def build_dealer(cfg: Config, store):  # noqa: ANN001, ANN201
+    from miele_monitor.deals import Dealer, load_prices
+
+    return Dealer(load_prices(), store, cfg.deals, cfg.requirements.dishwasher_built_in_only)
+
+
+def build_photos(cfg: Config, store):  # noqa: ANN001, ANN201
+    from miele_monitor.photos import PhotoReader, load_engine
+
+    engine = load_engine(cfg.photos)
+    return PhotoReader(engine, store, cfg.photos) if engine else None
 
 
 async def run_service(cfg: Config, table: ModelTable, secrets: Secrets, mode: str) -> int:
@@ -50,7 +64,8 @@ async def run_service(cfg: Config, table: ModelTable, secrets: Secrets, mode: st
     if not sources:
         log.error("no source is enabled in config.yaml")
         return 2
-    svc = Service(cfg, table, store, notifier, sources, tg=tg, chat_id=secrets.chat_id)
+    svc = Service(cfg, table, store, notifier, sources, tg=tg, chat_id=secrets.chat_id,
+                  dealer=build_dealer(cfg, store), photos=build_photos(cfg, store))
     if mode == "service":
         svc.install_signal_handlers()
         log.info("started: sources=%s", list(sources))
@@ -82,6 +97,7 @@ def cli(argv: list[str] | None = None) -> int:
     g.add_argument("--once", action="store_true", help="run every enabled source once, send alerts, exit")
     g.add_argument("--seed-only", action="store_true", help="store current listings without alerting, exit")
     g.add_argument("--check", action="store_true", help="validate config and secrets, then exit")
+    g.add_argument("--web", action="store_true", help="run the local server for the browser add-on")
     ap.add_argument("--fixtures", type=Path, help="with --dry-run: read saved responses instead of the network")
     ap.add_argument("--show-dropped", action="store_true", help="with --dry-run: also list dropped listings")
     ap.add_argument("--debug", action="store_true")
@@ -100,6 +116,10 @@ def cli(argv: list[str] | None = None) -> int:
         from miele_monitor.dryrun import dry_run
 
         return asyncio.run(dry_run(cfg, table, args.fixtures, args.show_dropped))
+    if args.web:
+        from miele_monitor.web import serve
+
+        return serve(cfg, table)
     try:
         secrets = load_secrets(args.env, require_chat=not args.check)
     except ConfigError as e:

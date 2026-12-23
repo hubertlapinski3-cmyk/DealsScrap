@@ -1,13 +1,54 @@
-# Miele deal monitor
+# DealsScrap: Bosch and Miele deals
 
-Watches 2ememain.be (2dehands.be) and, later, Facebook Marketplace for second-hand Miele
-washers, dryers, washer-dryers, fridges and freezers built 2019 or later, and alerts via Telegram.
+Finds second-hand Bosch and Miele washers, heat pump dryers and built-in dishwashers built 2018 or later:
+
+- a monitor checks 2ememain.be (2dehands.be) about 5 times a day and alerts via Telegram;
+- a browser add-on puts a sticker (build year, deal rating) on the Facebook Marketplace listings you look at;
+- both fill one sorted list, served by your own Linux computer. No paid service is involved.
+
+## Browser add-on (Facebook Marketplace)
+
+The add-on only reads listings already on your screen. It never scrolls, clicks or opens pages, and the
+server never contacts Facebook. Meta's terms forbid collecting data by automated means without permission and
+make no exception for add-ons, so a small risk for your account remains. An unattended Facebook scraper is
+deliberately not included.
+
+1. On the Linux computer, after the setup below: `pip install '.[photos]'`, then `python -m miele_monitor --web`
+   (or Docker / `deploy/dealsscrap-web.service`). The first photo comparison downloads a model of about 350 MB.
+2. Show the token: `cat data/web_token`.
+3. Install the add-on on the computer where you browse:
+   - Chrome, Edge, Brave: `chrome://extensions`, Developer mode, Load unpacked, choose the `extension` folder.
+   - Firefox 140+: `about:debugging`, This Firefox, Load Temporary Add-on, choose `extension/manifest.json`.
+     Firefox removes temporary add-ons when it closes; a permanent one must be signed by Mozilla.
+4. In the add-on options, enter `http://<address of the Linux computer>:8787` and the token.
+
+The add-on button opens the list. Do not open port 8787 to the internet: the connection is plain HTTP.
+
+| Sticker | Meaning |
+|---|---|
+| Bon deal | at most 50 % of the new price and below the median of at least 5 comparable listings |
+| Bon deal à confirmer | at most 50 % of the new price, too few comparable listings yet |
+| Prix correct | only one of the two conditions |
+| Trop cher | neither condition |
+
+"Modèle neuf équivalent" means the exact model is not in `prices.csv` (usually no longer sold): the price is the
+median for that brand and type. Update `prices.csv` now and then; shop prices move.
+
+Year evidence, strongest first: year or Bosch FD number in the text or on the photo (FD 9805 = May 2018), the model
+family in `models.yaml`, then look-alike photos. The last one is a hint only: it starts empty, learns from listings
+whose year is known, and `python -m miele_monitor.photos` measures how often it is right on your own data.
+
+## 2ememain
+
+The terms of 2ememain forbid repeated and systematic extraction from its listing database. The monitor makes few,
+slow requests, but running it is your own decision; the site's saved searches with e-mail alerts are the
+alternative it offers itself.
 
 ## Setup
 
 ```bash
 git clone https://github.com/hubertlapinski3-cmyk/DealsScrap.git && cd DealsScrap
-python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
+python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev,photos]'
 cp .env.example .env && chmod 600 .env      # put TELEGRAM_BOT_TOKEN in it with an editor
 python scripts/get_chat_id.py               # after sending /start to the bot; put the id in TELEGRAM_CHAT_ID
 python -m miele_monitor --check
@@ -22,6 +63,7 @@ python scripts/test_alert.py                # two sample alerts
 | `python -m miele_monitor --once` | run every enabled source once, send alerts, exit |
 | `python -m miele_monitor --seed-only` | store the current listings without alerting, exit |
 | `python -m miele_monitor --dry-run [--fixtures tests/fixtures] [--show-dropped]` | print would-be alerts; sends and stores nothing |
+| `python -m miele_monitor --web` | server for the browser add-on and the sorted list |
 | `python -m miele_monitor --check` | validate config.yaml, models.yaml and .env |
 
 The first run of a source seeds the database silently and sends "seeded N listings".
@@ -55,11 +97,11 @@ sudo useradd --system --create-home --home-dir /opt/miele-monitor miele
 sudo -u miele git clone https://github.com/hubertlapinski3-cmyk/DealsScrap.git /opt/miele-monitor/src-tmp
 sudo -u miele sh -c 'mv /opt/miele-monitor/src-tmp/* /opt/miele-monitor/src-tmp/.[!.]* /opt/miele-monitor/ && rmdir /opt/miele-monitor/src-tmp'
 cd /opt/miele-monitor
-sudo -u miele python3 -m venv .venv && sudo -u miele .venv/bin/pip install .
+sudo -u miele python3 -m venv .venv && sudo -u miele .venv/bin/pip install '.[photos]'
 sudo -u miele cp .env.example .env && sudo chmod 600 .env && sudo -u miele nano .env
 sudo -u miele mkdir -p data
-sudo cp deploy/miele-monitor.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now miele-monitor
+sudo cp deploy/miele-monitor.service deploy/dealsscrap-web.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now miele-monitor dealsscrap-web
 journalctl -u miele-monitor -f              # follow the log
 ```
 
@@ -72,8 +114,8 @@ In Telegram, @BotFather → `/revoke` → choose the bot; put the new token in `
 
 ## Model years
 
-`models.yaml` maps Miele model codes to year ranges. Every entry is `verified: false` with null years
-until someone reads the launch date from a primary source. Precedence when a listing has a model code:
+`models.yaml` maps model codes to year ranges. `verified: true` needs a primary source that states the date;
+`estimate_min` / `estimate_max` hold sourced but indirect ranges, which give a likely year only. Precedence when a listing has a model code:
 
 1. an explicit year in the listing itself (never overridden);
 2. the legacy rule: W/T + 4 digits, Novotronic, Softtronic, Navitronic -> too old (laundry only,

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>DealsScrap, options</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  label { display: block; margin: 1rem 0; }
+  input { display: block; width: 100%; box-sizing: border-box; margin-top: .3rem; padding: .5rem; font: inherit; }
+  button { padding: .5rem 1rem; font: inherit; }
+</style>
+</head>
+<body>
+<h1>DealsScrap</h1>
+<form>
+  <label>Adresse du serveur
+    <input id="server" type="url" required placeholder="http://192.168.1.20:8787">
+  </label>
+  <label>Jeton (contenu du fichier data/web_token sur le serveur)
+    <input id="token" type="password" required autocomplete="off">
+  </label>
+  <button>Enregistrer et tester</button>
+  <p id="status" role="status"></p>
+</form>
+<script src="options.js"></script>
+</body>
+</html>

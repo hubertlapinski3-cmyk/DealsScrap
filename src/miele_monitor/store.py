@@ -116,6 +116,25 @@ MIGRATIONS: list[str] = [
     ALTER TABLE runs ADD COLUMN drop_other INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE runs ADD COLUMN failed_sends INTEGER NOT NULL DEFAULT 0
     """,
+    # 3: brands, text read on photos, photo reference base (numbers only, never the photo itself)
+    """
+    ALTER TABLE listings ADD COLUMN brand TEXT NOT NULL DEFAULT 'miele';
+    ALTER TABLE listings ADD COLUMN photo_text TEXT NOT NULL DEFAULT '';
+    ALTER TABLE listings ADD COLUMN photo_checked INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE listings ADD COLUMN photo_year_min INTEGER;
+    ALTER TABLE listings ADD COLUMN photo_year_max INTEGER;
+    CREATE TABLE photo_refs (
+        source TEXT NOT NULL,
+        listing_id TEXT NOT NULL,
+        brand TEXT NOT NULL,
+        type TEXT NOT NULL,
+        year_min INTEGER NOT NULL,
+        year_max INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (source, listing_id)
+    )
+    """,
 ]
 
 MAX_SEND_ATTEMPTS = 5
@@ -151,11 +170,12 @@ class StoredListing:
 
 
 class Store:
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, shared_threads: bool = False) -> None:
+        """shared_threads: the caller serialises access itself (the web server holds a lock)."""
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.path, isolation_level=None)
+        self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=not shared_threads)
         self.db.row_factory = sqlite3.Row
         if self.path != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
@@ -233,28 +253,30 @@ class Store:
                        year_reason: str | None, price_eur: float | None, price_type: str, location: str,
                        distance_km: float | None, now: datetime, description: str = "",
                        category_id: int | None = None, image_url: str | None = None,
-                       posted_approx: str | None = None, drop_reason: str | None = None) -> bool:
+                       posted_approx: str | None = None, drop_reason: str | None = None,
+                       brand: str | None = None) -> bool:
         """Insert or refresh a listing; returns True when it is new. Records price changes."""
         ts = iso(now)
         prev = self.get(source, listing_id)
+        brand = brand or "miele"
         with self.tx():
             if prev is None:
                 self.db.execute(
                     "INSERT INTO listings (source, listing_id, url, title, type, model_code, year_status, "
                     "year_value, year_reason, price_eur, price_type, location, distance_km, first_seen, last_seen, "
-                    "first_price_eur, last_price_eur) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "first_price_eur, last_price_eur, brand) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (source, listing_id, url, title[:300], type_, model_code, year_status, year_value, year_reason,
-                     price_eur, price_type, location[:120], distance_km, ts, ts, price_eur, price_eur))
+                     price_eur, price_type, location[:120], distance_km, ts, ts, price_eur, price_eur, brand))
                 self.db.execute("INSERT INTO price_history (source, listing_id, price_eur, seen_at) VALUES (?,?,?,?)",
                                 (source, listing_id, price_eur, ts))
                 self._set_text(source, listing_id, description, category_id, image_url, posted_approx, drop_reason)
                 return True
             self.db.execute(
                 "UPDATE listings SET url=?, title=?, type=?, model_code=?, year_status=?, year_value=?, year_reason=?, "
-                "price_eur=?, price_type=?, location=?, distance_km=?, last_seen=?, last_price_eur=?, active=1 "
+                "price_eur=?, price_type=?, location=?, distance_km=?, last_seen=?, last_price_eur=?, brand=?, active=1 "
                 "WHERE source=? AND listing_id=?",
                 (url, title[:300], type_, model_code, year_status, year_value, year_reason, price_eur, price_type,
-                 location[:120], distance_km, ts, price_eur, source, listing_id))
+                 location[:120], distance_km, ts, price_eur, brand, source, listing_id))
             if price_eur != prev.last_price_eur:
                 self.db.execute("INSERT INTO price_history (source, listing_id, price_eur, seen_at) VALUES (?,?,?,?)",
                                 (source, listing_id, price_eur, ts))
@@ -334,6 +356,43 @@ class Store:
             q += " AND l.model_code = ?"
             args.append(model_code)
         return [r[0] for r in self.db.execute(q, args)]
+
+    def comparable_prices(self, brand: str, type_: str, since: datetime, exclude: tuple[str, str]) -> list[float]:
+        """Current asking prices of listings that were kept, or dropped only for their price."""
+        return [r[0] for r in self.db.execute(
+            "SELECT price_eur FROM listings WHERE active=1 AND brand=? AND type=? AND last_seen >= ? "
+            "AND price_eur > 1 AND price_type='fixed' AND (drop_reason IS NULL OR drop_reason LIKE 'price %') "
+            "AND COALESCE(drop_reason, '') NOT LIKE '%< min%' AND NOT (source=? AND listing_id=?)", (brand, type_, iso(since), *exclude))]
+
+    def listed(self, since: datetime) -> list[sqlite3.Row]:
+        return list(self.db.execute(
+            "SELECT * FROM listings WHERE active=1 AND type IS NOT NULL AND last_seen >= ? "
+            "AND (drop_reason IS NULL OR drop_reason LIKE 'price %')", (iso(since),)))
+
+    # ------------------------------------------------------------ photos
+
+    def photo_info(self, source: str, listing_id: str) -> tuple[bool, str, int | None, int | None]:
+        r = self.db.execute("SELECT photo_checked, photo_text, photo_year_min, photo_year_max FROM listings "
+                            "WHERE source=? AND listing_id=?", (source, listing_id)).fetchone()
+        return (bool(r[0]), r[1], r[2], r[3]) if r else (False, "", None, None)
+
+    def set_photo_info(self, source: str, listing_id: str, text: str, year_min: int | None,
+                       year_max: int | None) -> None:
+        self.db.execute("UPDATE listings SET photo_checked=1, photo_text=?, photo_year_min=?, photo_year_max=? "
+                        "WHERE source=? AND listing_id=?", (text[:1000], year_min, year_max, source, listing_id))
+
+    def has_photo_ref(self, source: str, listing_id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM photo_refs WHERE source=? AND listing_id=?",
+                               (source, listing_id)).fetchone() is not None
+
+    def add_photo_ref(self, source: str, listing_id: str, brand: str, type_: str, year_min: int, year_max: int,
+                      vector: bytes, now: datetime) -> None:
+        self.db.execute("INSERT OR REPLACE INTO photo_refs VALUES (?,?,?,?,?,?,?,?)",
+                        (source, listing_id, brand, type_, year_min, year_max, vector, iso(now)))
+
+    def photo_refs(self, brand: str | None = None, type_: str | None = None) -> list[sqlite3.Row]:
+        return list(self.db.execute("SELECT * FROM photo_refs WHERE (? IS NULL OR brand=?) AND (? IS NULL OR type=?)",
+                                    (brand, brand, type_, type_)))
 
     def prune(self, now: datetime) -> int:
         cutoff = iso(now - PRUNE_AFTER)

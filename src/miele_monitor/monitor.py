@@ -26,9 +26,11 @@ from zoneinfo import ZoneInfo
 
 from miele_monitor.alerts import KIND_DROP, KIND_NEW, Alert
 from miele_monitor.config import Config
+from miele_monitor.deals import Dealer
 from miele_monitor.models import APPLIANCE_TYPES, Listing
 from miele_monitor.notify import TelegramClient, TelegramError, esc
-from miele_monitor.pipeline import Candidate, Overrides, apply_year, detail_priority, evaluate, is_legacy_drop
+from miele_monitor.photos import PhotoReader
+from miele_monitor.pipeline import Candidate, Overrides, apply_year, detail_priority, evaluate, is_legacy_drop, rate
 from miele_monitor.sources.base import Source
 from miele_monitor.store import Store
 from miele_monitor.year import UNKNOWN, ModelKnowledge, ModelTable, Observation
@@ -75,7 +77,16 @@ def listing_from_row(r) -> Listing:  # noqa: ANN001 - sqlite3.Row
     return Listing(source=r["source"], listing_id=r["listing_id"], url=r["url"], title=r["title"],
                    description=r["description"] or "", price_eur=r["price_eur"], price_type=r["price_type"] or "unknown",
                    location=r["location"] or "", distance_km=r["distance_km"], image_url=r["image_url"],
-                   category_id=r["category_id"], posted_at_approx=date.fromisoformat(posted) if posted else None)
+                   category_id=r["category_id"], posted_at_approx=date.fromisoformat(posted) if posted else None,
+                   photo_text=r["photo_text"],
+                   photo_range=(r["photo_year_min"], r["photo_year_max"]) if r["photo_year_min"] else None)
+
+
+def restore_photo_info(store: Store, x: Listing) -> bool:
+    """What an earlier run read on the photo; False when the photo was never looked at."""
+    checked, x.photo_text, lo, hi = store.photo_info(*x.key)
+    x.photo_range = (lo, hi) if lo and hi else None
+    return checked
 
 
 @dataclass
@@ -94,7 +105,8 @@ class RunOutcome:
 
 async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, *,
                      now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                     seed_only: bool = False) -> RunOutcome:
+                     seed_only: bool = False, dealer: Dealer | None = None,
+                     photos: PhotoReader | None = None) -> RunOutcome:
     """Raises the source's error after recording it in the runs table."""
     t0 = now()
     run_id = store.start_run(src.name, t0)
@@ -112,6 +124,8 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
     out.fetched = len(listings)
 
     new_keys = {x.key for x in listings if not store.exists(*x.key)}
+    for x in listings:
+        restore_photo_info(store, x)
     cands = [evaluate(x, cfg, know, today, ov) for x in listings]
 
     if not seeding:
@@ -132,6 +146,11 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
         if c.passes and c.year and c.year.status == UNKNOWN:
             apply_year(c, cfg, know, today, ov)
 
+    photo_results = await look_at_photos(src, store, cfg, cands, photos, know, today, ov, ts) if photos else {}
+    if dealer:
+        for c in cands:
+            rate(c, dealer, ts, cfg.alerts.only_deals)
+
     out.legacy_dropped = sum(is_legacy_drop(c) for c in cands)
     for c in cands:
         b = drop_bucket(c)
@@ -151,7 +170,10 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
             year_value=y.year if y else None, year_reason=y.reason if y else None, price_eur=x.price_eur,
             price_type=x.price_type, location=x.location, distance_km=x.distance_km, now=ts,
             description=x.description, category_id=x.category_id, image_url=x.image_url,
-            posted_approx=x.posted_at_approx.isoformat() if x.posted_at_approx else None, drop_reason=c.dropped)
+            posted_approx=x.posted_at_approx.isoformat() if x.posted_at_approx else None, drop_reason=c.dropped,
+            brand=c.classification.brand)
+        if x.key in photo_results:
+            store.set_photo_info(*x.key, x.photo_text, *(x.photo_range or (None, None)))
         out.new += is_new
         if seeding or not c.passes:
             continue
@@ -171,7 +193,7 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
 
     # Pending alerts that are due: this run's decisions plus earlier unsent ones.
     # Each is evaluated again on current data; one that no longer passes is cancelled.
-    out.alerts = pending_alerts(store, cfg, src.listing_source_name, by_key, know, today, ov, now())
+    out.alerts = pending_alerts(store, cfg, src.listing_source_name, by_key, know, today, ov, now(), dealer)
 
     if seeding:
         if not store.is_seeded(src.name):
@@ -182,12 +204,47 @@ async def run_source(src: Source, store: Store, cfg: Config, table: ModelTable, 
     return out
 
 
+async def look_at_photos(src: Source, store: Store, cfg: Config, cands: list[Candidate], photos: PhotoReader,
+                         know: ModelKnowledge, today: date, ov: Overrides, now: datetime) -> dict[tuple[str, str], bool]:
+    """At most photos.per_run_cap downloads per run: first accepted listings without a known year, then
+    listings with a known year whose photo can serve as a reference."""
+    ok = [c for c in cands if c.classification.accepted and c.year and c.listing.image_url
+          and (c.dropped is None or c.dropped.startswith("price"))]
+    unknown = [c for c in ok if not c.year.range_known and not store.photo_info(*c.listing.key)[0]]
+    known = [c for c in ok if c.year.range_min and c.year.range_max and not c.year.range_from_photo
+             and not store.has_photo_ref(*c.listing.key)]
+    done: dict[tuple[str, str], bool] = {}
+    for c in (unknown + known)[:cfg.photos.per_run_cap]:
+        x, cl = c.listing, c.classification
+        try:
+            image = await src.fetch_image(x.image_url or "")
+            if image is None:
+                continue
+            if c.year.range_known:
+                photos.learn(image, x.key, cl.brand or "", cl.type or "", (c.year.range_min, c.year.range_max), now)
+                continue
+            x.photo_text = photos.read_text(image)
+            apply_year(c, cfg, know, today, ov)
+            if not c.year.range_known:
+                x.photo_range = photos.compare(image, cl.brand or "", cl.type or "")
+                apply_year(c, cfg, know, today, ov)
+            done[x.key] = True
+        except Exception as e:  # noqa: BLE001 - a bad photo must not stop the run
+            log.info("photo of %s not read: %s", x.listing_id, e)
+    return done
+
+
 def pending_alerts(store: Store, cfg: Config, listing_source: str, by_key: dict[tuple[str, str], Candidate],
-                   know: ModelKnowledge, today: date, ov: Overrides, now: datetime) -> list[Alert]:
+                   know: ModelKnowledge, today: date, ov: Overrides, now: datetime,
+                   dealer: Dealer | None = None) -> list[Alert]:
     alerts = []
     for r in store.pending(listing_source, now):
         key = (r["source"], r["listing_id"])
-        c = by_key.get(key) or evaluate(listing_from_row(r), cfg, know, today, ov)
+        c = by_key.get(key)
+        if c is None:
+            c = evaluate(listing_from_row(r), cfg, know, today, ov)
+            if dealer:
+                rate(c, dealer, now, cfg.alerts.only_deals)
         if not c.passes:
             store.set_pending(*key, None)
             continue
@@ -197,7 +254,8 @@ def pending_alerts(store: Store, cfg: Config, listing_source: str, by_key: dict[
     return alerts
 
 
-def rescan(store: Store, cfg: Config, table: ModelTable, now: datetime, cap: int = RESCAN_CAP) -> tuple[list[Alert], int]:
+def rescan(store: Store, cfg: Config, table: ModelTable, now: datetime, cap: int = RESCAN_CAP,
+           dealer: Dealer | None = None) -> tuple[list[Alert], int]:
     """Stored listings seen in the last 7 days that were never alerted and pass the current filters.
     Returns the first `cap` alerts (marked pending) and the total number that would pass."""
     today = now.astimezone(ZoneInfo(cfg.timezone)).date()
@@ -206,6 +264,8 @@ def rescan(store: Store, cfg: Config, table: ModelTable, now: datetime, cap: int
     passing = []
     for r in store.recent_unalerted(now - timedelta(days=RESCAN_DAYS)):
         c = evaluate(listing_from_row(r), cfg, know, today, ov)
+        if dealer:
+            rate(c, dealer, now, cfg.alerts.only_deals)
         if c.passes:
             passing.append(Alert(KIND_NEW, c, min_year=cfg.filters.min_year, note="rescan"))
     passing.sort(key=lambda a: a.sort_key)

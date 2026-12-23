@@ -254,7 +254,7 @@ def test_detail_garbage():
 
 @pytest.fixture
 def cfg(root):
-    return load_config(root / "config.yaml")
+    return load_config(root / "tests" / "fixtures" / "config_miele.yaml")
 
 
 class Sleeps:

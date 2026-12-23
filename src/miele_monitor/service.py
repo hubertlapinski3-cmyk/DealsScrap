@@ -23,8 +23,10 @@ from zoneinfo import ZoneInfo
 
 from miele_monitor.commands import CommandHandler, SourceStatus
 from miele_monitor.config import Config
+from miele_monitor.deals import Dealer
 from miele_monitor.monitor import Notifier, RunOutcome, rescan, run_source
 from miele_monitor.notify import TelegramClient, TelegramError, esc
+from miele_monitor.photos import PhotoReader
 from miele_monitor.sources.base import HealthEvent, Source, SourceHealth
 from miele_monitor.store import Store
 from miele_monitor.year import ModelTable
@@ -69,8 +71,11 @@ class Service:
     def __init__(self, cfg: Config, table: ModelTable, store: Store, notifier: Notifier,
                  sources: dict[str, Source], *, tg: TelegramClient | None = None, chat_id: str | None = None,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 rng: random.Random | None = None) -> None:
+                 rng: random.Random | None = None, dealer: Dealer | None = None,
+                 photos: PhotoReader | None = None) -> None:
         self.cfg = cfg
+        self.dealer = dealer
+        self.photos = photos
         self.table = table
         self.store = store
         self.notifier = notifier
@@ -116,7 +121,7 @@ class Service:
         h = self.health[name]
         try:
             out = await run_source(self.sources[name], self.store, self.cfg, self.table, now=self.now,
-                                   seed_only=seed_only)
+                                   seed_only=seed_only, dealer=self.dealer, photos=self.photos)
         except Exception as e:  # noqa: BLE001 - any source failure is contained here
             log.warning("%s run failed: %s", name, e)
             await self._health_event(h.record_failure(f"{type(e).__name__}: {e}"))
@@ -209,7 +214,7 @@ class Service:
                 if n in self.health:
                     self.health[n].clear_pause()
         elif action == "rescan":
-            alerts, total = rescan(self.store, self.cfg, self.table, self.now())
+            alerts, total = rescan(self.store, self.cfg, self.table, self.now(), dealer=self.dealer)
             sent = await self.notifier.deliver_alerts(alerts)
             rest = total - len(alerts)
             await self.notifier.send_text(

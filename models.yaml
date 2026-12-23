@@ -4,6 +4,8 @@
 #   - verified: true needs an https source_url that states the launch (year_min) or end (year_max).
 #   - verified: false entries must have year_min: null and year_max: null; they only record what
 #     a source does say (note) and never change a listing's year status.
+#   - estimate_min / estimate_max: sourced but indirect (needs source_url). A likely range, never "confirmed".
+#   - brand: miele (default) or bosch.
 #   - pattern is an exact normalised code ("WWD320") or a prefix ending in "*" ("WWD*").
 #     Prefix entries cover a model family; do not assume a whole family shares a launch year.
 #
@@ -94,3 +96,1156 @@ models:
     source_url: "https://mieleusa.com/e/t1-heat-pump-dryer-twd-360-wp-8kg-lotus-white-11619730-p"
     verified: false
     note: "Current US product page; no launch date."
+
+  # ---- 2026-12-23: families. estimate_min / estimate_max are sourced but indirect: they give a likely
+  # range (stickers, list) and never a confirmed year.
+  - pattern: "WAV*"
+    brand: bosch
+    type: washer
+    year_min: 2019
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC03313384_8865_Neue_Waeschepflegegeneration.pdf"
+    verified: true
+    note: "New generation presented by Bosch in August 2019."
+  - pattern: "WAX*"
+    brand: bosch
+    type: washer
+    year_min: 2019
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC03313384_8865_Neue_Waeschepflegegeneration.pdf"
+    verified: true
+    note: "New generation presented by Bosch in August 2019."
+  - pattern: "WTX*"
+    brand: bosch
+    type: dryer
+    year_min: 2019
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC03313384_8865_Neue_Waeschepflegegeneration.pdf"
+    verified: true
+    note: "New generation presented by Bosch in August 2019."
+  - pattern: "WGG*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WGB*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WGH*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WGN*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WGE*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WGJ*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WNG*"
+    brand: bosch
+    type: washer_dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WNA*"
+    brand: bosch
+    type: washer_dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WQG*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WQA*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WQN*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WRB*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/MCDOC02843079_EXCLUSIV_Prospekt_08_2018_072dpi_low.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Absent from the 2018/2019 German catalogue, on sale later (2022 catalogue or Belgian shops in 2026)."
+  - pattern: "WAW*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WAT*"
+    brand: bosch
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WAK*"
+    brand: bosch
+    type: washer_dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WVG*"
+    brand: bosch
+    type: washer_dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WTY*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WTG*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "WTN*"
+    brand: bosch
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/21019562_ePaper_eXclusiv-09-2022.pdf"
+    verified: false
+    estimate_max: 2022
+    note: "In the 2018/2019 German catalogue, gone from the 2022 one: a unit can be from either side of 2018."
+  - pattern: "SMS2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMS6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMV6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMI6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SMH6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBV6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SBH6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPS6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV2E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV2H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV2I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV4E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV4H*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV4I*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV6E*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV6Z*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV6T*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "SPV6Y*"
+    brand: bosch
+    type: dishwasher
+    year_min: null
+    year_max: null
+    source_url: "https://media3.bosch-home.com/Documents/16942374_Bosch_Kataloge_Exclusiv_2021_DE_Web.pdf"
+    verified: false
+    estimate_min: 2019
+    note: "Digit + letter numbering: in the 2021 catalogue, while the 2018 one still uses two digits (SMS46)."
+  - pattern: "WQ*"
+    brand: miele
+    type: washer
+    year_min: 2025
+    year_max: null
+    source_url: "https://www.miele.com/en/cs/newsroom/press-releases/new-generation-w2-t2-nova-edition-washing-machines-and-tumble-dryers-at-a-glance-197456"
+    verified: true
+    note: "W2 Nova Edition, available from the first quarter of 2025."
+  - pattern: "TQ*"
+    brand: miele
+    type: dryer
+    year_min: 2025
+    year_max: null
+    source_url: "https://www.miele.com/en/cs/newsroom/press-releases/new-generation-w2-t2-nova-edition-washing-machines-and-tumble-dryers-at-a-glance-197456"
+    verified: true
+    note: "T2 Nova Edition, available from the first quarter of 2025."
+  - pattern: "G7*"
+    brand: miele
+    type: dishwasher
+    year_min: 2018
+    year_max: null
+    source_url: "https://www.miele.de/en/m/generation-g-7000-dishwashers-at-a-glance-4639.htm"
+    verified: true
+    note: "On sale from November 2018."
+  - pattern: "G6*"
+    brand: miele
+    type: dishwasher
+    year_min: 2013
+    year_max: null
+    source_url: "https://www.miele.de/de/m/geschirrspueler-von-miele-die-meilensteine-4967.htm"
+    verified: true
+    note: "Generation 6000 introduced in 2013."
+  - pattern: "G5*"
+    brand: miele
+    type: dishwasher
+    year_min: 2010
+    year_max: null
+    source_url: "https://www.miele.de/de/m/geschirrspueler-von-miele-die-meilensteine-4967.htm"
+    verified: true
+    note: "Two generations share these numbers: 2010 and April 2020. The number alone does not tell them apart."
+  - pattern: "WWD*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WCD*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WCG*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WED*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WEG*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WSD*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WSG*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WWG*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2018
+    note: "First listed in 2018 or 2019 in a third-party table, which has no 2017 entries."
+  - pattern: "WSA*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2019
+    note: "First listed in 2020 in a third-party table; one year of margin."
+  - pattern: "WCA*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2020
+    note: "First listed in 2021 in a third-party table; one year of margin."
+  - pattern: "TWC*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2020
+    note: "First listed in 2021 in a third-party table; one year of margin."
+  - pattern: "TWL*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2020
+    note: "First listed in 2021 in a third-party table; one year of margin."
+  - pattern: "TCL*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2020
+    note: "First listed in 2021 in a third-party table; one year of margin."
+  - pattern: "TCC*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2020
+    note: "First listed in 2021 in a third-party table; one year of margin."
+  - pattern: "TCA*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2021
+    note: "First listed in 2022 in a third-party table; one year of margin."
+  - pattern: "WKF*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."
+  - pattern: "WKG*"
+    brand: miele
+    type: washer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."
+  - pattern: "TKB*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."
+  - pattern: "TKG*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."
+  - pattern: "TMB*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."
+  - pattern: "TMG*"
+    brand: miele
+    type: dryer
+    year_min: null
+    year_max: null
+    source_url: "https://en.tab-tv.com/?p=20076"
+    verified: false
+    estimate_min: 2013
+    estimate_max: 2019
+    note: "Listed from 2013 to 2018 in a third-party table; one year of margin."

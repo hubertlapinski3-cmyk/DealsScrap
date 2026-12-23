@@ -87,22 +87,51 @@ NEW_LABEL = re.compile(r"(kwh ?/ ?100 ?(cycli|cycles|cyclus|programmes|wascycli)
                        r"(klasse|classe|class|label|energieklasse|classe énergétique)\s*:?\s*[a-g]\b(?!\s*\+))")
 
 # Miele model codes. Spaces and hyphens are allowed inside, e.g. "WWD 320", "TCF 620-WP", "KFN 4795 DD".
-_WASHER_PFX = ("WWD WWE WWG WWH WWI WWJ WWR WWV WCA WCB WCD WCE WCG WCI WCR WSA WSB WSD WSG WSI WSR WED WEG "
+_WASHER_PFX = ("WWB WWC WWK WWF WTI WWD WWE WWG WWH WWI WWJ WWR WWV WCA WCB WCD WCE WCG WCI WCR WSA WSB WSD WSG WSI WSR WED WEG "
                "WEI WER WEA WEB WEF WKB WKF WKG WKH WKR WTD WTH WTR WTW WDB WDD WMV WMF WMG WMH").split()
-_DRYER_PFX = ("TCA TCB TCD TCE TCF TCH TCJ TCR TWB TWC TWD TWF TWH TWJ TWL TWR TWV TEA TEB TED TEF TKB TKG "
+_DRYER_PFX = ("TWA TCC TCL TEC TEH TEL TCA TCB TCD TCE TCF TCH TCJ TCR TWB TWC TWD TWF TWH TWJ TWL TWR TWV TEA TEB TED TEF TKB TKG "
               "TKR TMB TMG TMV TSA TSB TSD TSF TSL").split()
 _COLD_PFX = "KFN KF KD KS KI KM K FN FNS F".split()
 
 _MODEL_RES: list[tuple[str, re.Pattern[str]]] = [
     ("laundry", re.compile(r"\b(" + "|".join(_WASHER_PFX + _DRYER_PFX) + r")[ -]?(\d{3})(?:[ -]?(WPS|WP|CH|SC|WCS|XL))?\b", re.I)),
+    ("dish", re.compile(r"\b(G)[ -]?([1-7]\d{3})(?!\d)", re.I)),
+    ("w2", re.compile(r"\b(WQ|TQ)[ -]?([12]\d{3})(?!\d)", re.I)),
     ("cold", re.compile(r"\b(" + "|".join(_COLD_PFX) + r")[ -]?(\d{4,5})(?:[ -]?(-1|D|DD|WS|ED|CS|SN|C|S|E|G|I)(?:[ -]?(ED/CS|ED|CS|WS))?)?\b", re.I)),
 ]
 
 
+# Bosch E-Nr: two or three letters, then a digit and at least four more characters ("WAN28K93", "SMS46CW01E",
+# "WGG244ZMFG"). The short form ("WAN28") must be written in capitals, or Dutch "was 10 kg" would match.
+_BOSCH_LONG = re.compile(r"\b((?:W[A-Z]{2}|S[MBPC][A-Z])[ ]?\d[A-Z0-9]{4,8})(?![A-Z0-9])", re.I)
+_BOSCH_SHORT = re.compile(r"\b((?:W[A-Z]{2}|S[MBPC][A-Z])\d[A-Z0-9]{1,3})(?![A-Za-z0-9])")
+
+
+def code_brand(code: str) -> str:
+    """Brand from the shape of a normalised code. Miele laundry codes are 3 letters and exactly 3 digits
+    (WWD320); Bosch codes share the letters but are longer (WTW87680) or cut short (WAN28)."""
+    if re.fullmatch(r"(W[A-Z]{2}|S[MBPC][A-Z])\d[A-Z0-9]{1,8}", code) and not re.fullmatch(r"[A-Z]{3}\d{3}", code):
+        return "bosch"
+    return "miele"
+
+
+def _bosch_codes(text: str) -> list[tuple[int, str]]:
+    out = []
+    for rx in (_BOSCH_LONG, _BOSCH_SHORT):
+        for m in rx.finditer(text):
+            code = m.group(1).upper().replace(" ", "")
+            if sum(ch.isdigit() for ch in code) >= 2 and not any(code in c for _, c in out):
+                out.append((m.start(), code))
+    return out
+
+
 def extract_model_codes(text: str) -> list[str]:
-    """Normalised codes ('WWD320', 'KFN4795DD'), in order of appearance, deduplicated."""
-    found: list[tuple[int, str]] = []
-    for _kind, rx in _MODEL_RES:
+    """Normalised codes ('WWD320', 'KFN4795DD', 'WAN28K93'), in order of appearance, deduplicated.
+    Bosch codes are read only when the text names Bosch, Miele codes unless it names only Bosch."""
+    t = norm(text)
+    bosch, miele = "bosch" in t, "miele" in t
+    found: list[tuple[int, str]] = _bosch_codes(text) if bosch and not miele else []
+    for _kind, rx in _MODEL_RES if miele or not bosch else []:
         for m in rx.finditer(text or ""):
             code = "".join(g for g in m.groups()[:2] if g).upper().replace(" ", "").replace("-", "")
             found.append((m.start(), code))
@@ -122,8 +151,14 @@ class ModelEntry:
     source_url: str | None
     verified: bool
     note: str = ""
+    brand: str = "miele"
+    # Sourced but indirect (catalogue comparison, third-party table): gives a likely range, never "confirmed".
+    estimate_min: int | None = None
+    estimate_max: int | None = None
 
     def matches(self, code: str) -> bool:
+        if self.brand != code_brand(code):
+            return False
         p = self.pattern.upper().replace(" ", "")
         return code.startswith(p[:-1]) if p.endswith("*") else code == p
 
@@ -165,7 +200,17 @@ def parse_model_table(raw: Any) -> ModelTable:
         for y in (ymin, ymax):
             if y is not None and not (isinstance(y, int) and 1990 <= y <= 2100):
                 raise ModelTableError(f"models[{i}] ({m['pattern']}): bad year {y!r}")
-        entries.append(ModelEntry(m["pattern"], m.get("type"), ymin, ymax, src, verified, str(m.get("note", ""))))
+        emin, emax = m.get("estimate_min"), m.get("estimate_max")
+        for y in (emin, emax):
+            if y is not None and not (isinstance(y, int) and 1990 <= y <= 2100):
+                raise ModelTableError(f"models[{i}] ({m['pattern']}): bad estimate {y!r}")
+        if (emin or emax) and not (isinstance(src, str) and src.startswith("https://")):
+            raise ModelTableError(f"models[{i}] ({m['pattern']}): estimates need an https source_url")
+        brand = m.get("brand", "miele")
+        if brand not in ("miele", "bosch"):
+            raise ModelTableError(f"models[{i}] ({m['pattern']}): unknown brand {brand!r}")
+        entries.append(ModelEntry(m["pattern"], m.get("type"), ymin, ymax, src, verified, str(m.get("note", "")),
+                                  brand, emin, emax))
     return ModelTable(entries)
 
 
@@ -246,6 +291,14 @@ class ModelKnowledge:
             return e.year_min, e.year_max, "models.yaml"
         return None
 
+    def estimate(self, code: str) -> tuple[int | None, int | None] | None:
+        """Sourced but indirect range from models.yaml."""
+        hits = [e for e in self.table.entries if (e.estimate_min or e.estimate_max) and e.matches(code)]
+        if not hits:
+            return None
+        best = max(hits, key=lambda e: len(e.pattern))
+        return best.estimate_min, best.estimate_max
+
     def from_evidence(self, code: str, min_year: int, exclude: tuple[str, str] | None) -> tuple[str, int, str] | None:
         if self.evidence is None:
             return None
@@ -276,6 +329,24 @@ class YearResult:
     model_verified: bool = False  # model code has a manual or sourced year range
     observation: tuple[int, str] | None = None  # (year, kind) from this listing's text, for evidence mining
     legacy: bool = False
+    range_min: int | None = None  # best known build-year range, for stickers and the list
+    range_max: int | None = None
+    range_from_photo: bool = False
+
+    @property
+    def range_known(self) -> bool:
+        return self.range_min is not None or self.range_max is not None
+
+    def range_label(self) -> str:
+        """French label for stickers: '2021', '2018 à 2021', '2019 ou après', '2017 ou avant'."""
+        lo, hi = self.range_min, self.range_max
+        if lo is not None and hi is not None:
+            return str(lo) if lo == hi else f"{lo} à {hi}"
+        if lo is not None:
+            return f"{lo} ou après"
+        if hi is not None:
+            return f"{hi} ou avant"
+        return "année inconnue"
 
     def label(self, min_year: int) -> str:
         if self.status == CONFIRMED:
@@ -293,6 +364,25 @@ class _Evidence:
     year: int
     reason: str
     kind: str | None  # built | bought | age | None (not recorded as evidence)
+
+
+# Bosch / BSH rating plate: "FD 9805" is year 98 + 20 = 2018, month 05. 40 to 99 belong to 1960-2019.
+_FD = re.compile(r"\bfd[ .:nr°-]{0,5}(\d{2})(0[1-9]|1[0-2])(?=\d{0,6}\b)")
+
+
+def _fd_evidence(text: str, current_year: int) -> list[_Evidence]:
+    out = []
+    for m in _FD.finditer(text):
+        yy = int(m.group(1))
+        y = (2000 if yy < 40 else 1900) + yy + 20
+        if y <= current_year:
+            out.append(_Evidence(3, y, f"FD {m.group(1)}{m.group(2)}", BUILT))
+    return out
+
+
+# Names Bosch had replaced by "Serie 2/4/6/8" by its 2018 catalogues.
+_BOSCH_OLD_NAME = re.compile(r"\b(maxx|classixx|exxcel|avantixx|logixx)\b")
+BOSCH_OLD_NAME_MAX = 2017
 
 
 def _year_evidence(text: str, current_year: int, in_title: bool) -> list[_Evidence]:
@@ -331,7 +421,45 @@ def _age_evidence(text: str, ref_year: int) -> list[_Evidence]:
     return out
 
 
-def detect_year(
+def detect_year(title: str, description: str, **kw: Any) -> YearResult:
+    """Year status plus the best known build-year range."""
+    know = kw.get("models")
+    know = know if isinstance(know, ModelKnowledge) else ModelKnowledge(know or ModelTable())
+    kw["models"] = know
+    res = _detect_status(title, description, **kw)
+    _set_range(res, know, f"{title}\n{description}")
+    return res
+
+
+def _set_range(res: YearResult, know: ModelKnowledge, text: str) -> None:
+    lo = hi = None
+    if res.model_code and not res.legacy:
+        rng = know.verified_range(res.model_code)
+        if rng:
+            lo, hi = rng[0], rng[1]
+        elif est := know.estimate(res.model_code):
+            lo, hi = est
+    t = norm(text)
+    if "bosch" in t and _BOSCH_OLD_NAME.search(t):
+        hi = min(hi or BOSCH_OLD_NAME_MAX, BOSCH_OLD_NAME_MAX)
+    if res.observation:
+        year, kind = res.observation
+        if kind == BUILT:
+            lo = hi = year
+        elif kind == AGE:
+            lo, hi = max(lo or 0, year - 1), year
+        else:  # bought: built that year at the latest, usually shortly before
+            lo, hi = max(lo or 0, year - 1), year
+        if lo > hi:  # the text contradicts the model table: trust the text
+            lo = hi
+    elif res.status in (LIKELY, TOO_OLD) and res.year and not res.reason.startswith("model"):
+        lo, hi = (res.year, hi) if res.status == LIKELY else (lo, res.year)
+        if lo and hi and lo > hi:
+            lo = hi
+    res.range_min, res.range_max = lo, hi
+
+
+def _detect_status(
     title: str,
     description: str,
     *,
@@ -352,6 +480,9 @@ def detect_year(
 
     ev = _year_evidence(t_title, today.year, True) + _year_evidence(t_desc, today.year, False)
     ev += _age_evidence(full, ref_year)
+    is_bosch, is_miele = "bosch" in full, "miele" in full
+    if is_bosch:
+        ev += _fd_evidence(full, today.year)
 
     raw_text = f"{title}\n{description}"
     codes = extract_model_codes(raw_text)
@@ -381,7 +512,7 @@ def detect_year(
         newest = max((e for e in ev if e.strength == 3), key=lambda e: e.year)
         return result(CONFIRMED if newest.year >= min_year else TOO_OLD, newest.year, newest.reason)
 
-    if legacy_too_old and appliance_type in LAUNDRY_TYPES:
+    if legacy_too_old and appliance_type in LAUNDRY_TYPES and (is_miele or not is_bosch):
         legacy = legacy_generation(raw_text)
         if legacy:
             if code is None and legacy[-4:].isdigit():
@@ -407,6 +538,18 @@ def detect_year(
         if found:
             code = c
             return result(found[0], found[1], found[2])
+
+    if not rng:
+        for c in codes:
+            est = know.estimate(c)
+            if est and est[0] is not None and est[0] >= min_year:
+                code = c
+                return result(LIKELY, est[0], f"model {c} estimated from {est[0]}")
+            if est and est[1] is not None and est[1] < min_year:
+                code = c
+                return result(TOO_OLD, est[1], f"model {c} estimated until {est[1]}")
+    if is_bosch and BOSCH_OLD_NAME_MAX < min_year and (m := _BOSCH_OLD_NAME.search(full)):
+        return result(TOO_OLD, BOSCH_OLD_NAME_MAX, f"old Bosch range ({m.group(1)})")
 
     if rng and signals:
         # A verified model whose range straddles min_year, plus recency signals.

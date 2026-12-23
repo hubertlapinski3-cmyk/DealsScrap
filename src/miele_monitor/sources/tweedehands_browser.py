@@ -24,23 +24,23 @@ from miele_monitor.sources.tweedehands import SEARCH_PATH, extract_next_data_sea
 log = logging.getLogger(__name__)
 
 
-def search_page_url(domain: str, with_category: bool, postcode: str, distance_m: int) -> str:
+def search_page_url(domain: str, with_category: bool, postcode: str, distance_m: int, brand: str = "miele") -> str:
     # The search page keeps filters in the URL fragment; the l1 path segment restricts to 537.
     # The fragment format is not verified from this environment; the SSR fallback still works without it.
-    path = "/l/electromenager/q/miele/" if with_category else "/q/miele/"
+    path = f"/l/electromenager/q/{quote(brand)}/" if with_category else f"/q/{quote(brand)}/"
     frag = f"#postcode:{quote(postcode)}|distanceMeters:{distance_m}|sortBy:SORT_INDEX|sortOrder:DECREASING"
     return f"https://{domain}{path}{frag}"
 
 
 async def browser_search(domain: str, with_category: bool, postcode: str, distance_m: int,
-                         timeout_ms: int = 30000) -> dict[str, Any]:
+                         brand: str = "miele", timeout_ms: int = 30000) -> dict[str, Any]:
     try:
         from playwright.async_api import async_playwright
     except ImportError as e:
         raise SourceError("playwright is not installed (pip install '.[facebook]')") from e
 
     captured: list[dict[str, Any]] = []
-    url = search_page_url(domain, with_category, postcode, distance_m)
+    url = search_page_url(domain, with_category, postcode, distance_m, brand)
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
         try:
