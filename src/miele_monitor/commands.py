@@ -211,7 +211,7 @@ class CommandHandler:
         if len(args) < 2:
             return usage
         code = re.sub(r"[\s-]", "", args[0]).upper()
-        if not re.fullmatch(r"[A-Z]{1,4}\d{3,5}", code):
+        if not re.fullmatch(r"[A-Z]{1,4}\d[A-Z0-9]{1,8}", code):
             return f"not a model code: {esc(args[0])}"
 
         def year(s: str) -> int | None | str:

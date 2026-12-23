@@ -84,7 +84,7 @@ the service stops polling, lets a running fetch finish and closes the database.
 mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d --build
 docker compose logs -f                      # follow the log
-docker compose restart                      # after editing config.yaml or models.yaml
+docker compose restart                      # after editing config.yaml, models.yaml or prices.csv
 git pull && docker compose up -d --build    # update
 docker compose down                         # stop
 ```
@@ -111,19 +111,35 @@ Python 3.11 or newer is required (Raspberry Pi OS Bookworm ships 3.11).
 In Telegram, @BotFather → `/revoke` → choose the bot; put the new token in `.env` and restart
 (`docker compose restart` or `sudo systemctl restart miele-monitor`).
 
+## What config.yaml decides
+
+| Setting | Now | To go back to the first version (Miele only) |
+|---|---|---|
+| `brands` | miele, bosch | `[miele]` |
+| `categories` | washers, dryers, washer-dryers, dishwashers | `fridge: true`, `freezer: true`, `dishwasher: false` |
+| `filters.min_year` | 2018 | 2019 |
+| `filters.max_price_eur` | no limit, the rating decides | `{washer: 900, dryer: 900, washer_dryer: 1200, fridge: 1500, freezer: 900}` |
+| `requirements` | heat pump, built-in, 10 kg, front loading | remove the block |
+| `alerts.only_deals` | true | false: every listing that passes |
+| `location.max_distance_km` | 200 | 60 |
+| `sources.tweedehands` | about 5 runs a day | `interval_min: 10`, `jitter_sec: 120` |
+
+Settings changed from Telegram (`/maxprice`, `/radius`, `/unknown`) are kept in the database and still win over this file.
+
 ## Model years
 
 `models.yaml` maps model codes to year ranges. `verified: true` needs a primary source that states the date;
-`estimate_min` / `estimate_max` hold sourced but indirect ranges, which give a likely year only. Precedence when a listing has a model code:
+`estimate_min` / `estimate_max` hold sourced but indirect ranges, which give a likely year only. Precedence when a listing has a
+model code:
 
 1. an explicit year in the listing itself (never overridden);
 2. the legacy rule: W/T + 4 digits, Novotronic, Softtronic, Navitronic -> too old (laundry only,
    `year.legacy_codes_too_old`);
 3. a manual override set from Telegram (`/setyear`, stored in the database);
 4. a verified `models.yaml` entry;
-5. evidence from other listings (two or more independent built/age observations, all 2019+).
+5. evidence from other listings (two or more independent built/age observations, all `filters.min_year` or later).
 
-Unknown-year alerts start with `[?]`, carry a ready-to-copy question for the seller and, when the
+Bosch FD numbers count as an explicit year. The estimates come after step 5. Unknown-year alerts start with `[?]`, carry a ready-to-copy question for the seller and, when the
 model code is known but unverified, a link to the EPREL public database with the model code to paste
 into its search box (washers and washer-dryers link the `washingmachines2019` group page; other groups
 link the EPREL home page until their page format is verified).

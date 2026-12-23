@@ -169,3 +169,28 @@ def test_shipped_prices_load(root):
     built_in = p.lookup("miele", "dishwasher", None, built_in_only=True).eur
     assert built_in >= p.lookup("miele", "dishwasher", None).eur
     assert p.lookup("bosch", "washer", "WGG244ZMFG").eur == 599
+
+
+def test_setyear_accepts_bosch_codes(cfg, table):
+    from miele_monitor.commands import CommandHandler
+
+    s = Store(":memory:")
+    h = CommandHandler(s, cfg, table, "1", sources=[], now=lambda: NOW)
+    assert "WAN28K93" in h.handle("1", "/setyear WAN28K93 2020") and s.overrides()["WAN28K93"] == (2020, None)
+    assert "not a model code" in h.handle("1", "/setyear WASMACHINE 2020")
+
+
+def test_old_database_is_upgraded(tmp_path):
+    import sqlite3
+
+    from miele_monitor.store import MIGRATIONS
+
+    db = sqlite3.connect(tmp_path / "monitor.db")
+    for sql in MIGRATIONS[:2]:
+        db.executescript(sql + ";")
+    db.executescript("CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (2);")
+    db.execute("INSERT INTO listings (source, listing_id, url, title, first_seen, last_seen) VALUES ('2ememain','m1','u','t','x','x')")
+    db.commit()
+    db.close()
+    s = Store(tmp_path / "monitor.db")
+    assert s.row("2ememain", "m1")["brand"] == "miele" and s.schema_version() == len(MIGRATIONS)

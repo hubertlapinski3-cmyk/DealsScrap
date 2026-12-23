@@ -6,7 +6,7 @@ GET https://www.2ememain.be/lrp/api/search   (also https://www.2dehands.be/lrp/a
 Headers: browser User-Agent, Accept: application/json. No cookies or auth needed.
 
 Parameters (verified by echo in `searchRequest.originalRequest` and by result counts):
-- query=miele
+- query=miele                  one brand per query (the monitor runs one for miele and one for bosch)
 - l1CategoryId=537              Electroménager / Elektronische apparatuur (1047 results vs 1347 without)
 - l2CategoryIds=563&l2CategoryIds=562&...   server-side L2 filter (verified: 230 washers alone; 439 for
                                 563+562+3170+544+540 = 230+106+16+60+27). Must be repeated; a comma list returns 400.
