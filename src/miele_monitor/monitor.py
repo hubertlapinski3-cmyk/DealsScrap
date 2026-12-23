@@ -250,7 +250,7 @@ def pending_alerts(store: Store, cfg: Config, listing_source: str, by_key: dict[
             continue
         alerts.append(Alert(r["alert_pending"], c, old_price=r["alert_old_price_eur"],
                             min_year=cfg.filters.min_year, note=r["alert_note"]))
-    alerts.sort(key=lambda a: a.sort_key)
+    alerts.sort(key=lambda a: a.candidate.deal.sort_key if a.candidate.deal else (a.sort_key, 0.0))
     return alerts
 
 
@@ -352,7 +352,16 @@ class Notifier:
         if outcome.seeded is not None:
             await self.send_text(f"<b>{esc(outcome.source)}</b>: seeded {outcome.seeded} listings "
                                  "(no alerts for the first run)")
-        return await self.deliver_alerts(outcome.alerts, outcome.run_id)
+        cap = self.cfg.alerts.max_per_run
+        now, rest = (outcome.alerts[:cap], outcome.alerts[cap:]) if cap else (outcome.alerts, [])
+        sent = await self.deliver_alerts(now, outcome.run_id)
+        if rest and self.live:
+            for a in rest:  # shown by /deals, never sent one by one later
+                x = a.listing
+                self.store.mark_notified(x.source, x.listing_id, a.kind, x.price_eur, "", self.now(), log=False)
+            many = "s" if len(rest) > 1 else ""
+            await self.send_text(f"{len(rest)} autre{many} bon{many} deal{many} : /deals")
+        return sent
 
     async def flush_digest(self, force: bool = False) -> int:
         hours = float(self.store.get_setting("digest_hours", self.cfg.alerts.digest_hours))

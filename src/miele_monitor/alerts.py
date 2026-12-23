@@ -77,6 +77,35 @@ def price_text(price: float | None, price_type: str) -> str:
     return f"bid from {p}" if price_type == PRICE_BID_FROM else p
 
 
+OFFER = {"fr": "Bonjour, l'appareil est-il toujours disponible ? Je peux venir le chercher et payer {p} €.",
+         "nl": "Hallo, is het toestel nog beschikbaar? Ik kan het komen ophalen en {p} € betalen."}
+YEAR_ASK = {"fr": " De quelle année date-t-il, et pourriez-vous envoyer une photo de la plaque signalétique ?",
+            "nl": " Van welk bouwjaar is het, en kunt u een foto van het typeplaatje sturen?"}
+
+
+def offer_price(c: Candidate) -> int | None:
+    """Opening offer for negotiation: 15 % under the asking price, never above the good-deal limit."""
+    p, d = c.listing.price_eur, c.deal
+    if p is None or p <= 1 or d is None:
+        return None
+    return int(5 * (min(0.85 * p, d.good_up_to or p) // 5)) or None
+
+
+def seller_message(c: Candidate) -> str | None:
+    """Ready-to-copy message in the seller's language: an offer, and the build year when it is not exact."""
+    y = c.year
+    exact = y is not None and y.range_min is not None and y.range_min == y.range_max
+    lang = detect_language(c.listing.text)
+    offer = offer_price(c)
+    if offer:
+        return OFFER[lang].format(p=offer) + ("" if exact else YEAR_ASK[lang])
+    return None if exact else SELLER_QUESTION[lang]
+
+
+TYPE_FR = {"washer": "Lave-linge", "dryer": "Sèche-linge", "washer_dryer": "Lave-linge séchant",
+           "dishwasher": "Lave-vaisselle", "fridge": "Frigo", "freezer": "Congélateur", "wine_cooler": "Cave à vin"}
+
+
 @dataclass
 class Alert:
     kind: str
@@ -146,6 +175,8 @@ class Alert:
 
     def html(self, limit: int = CAPTION_MAX) -> str:
         """HTML within `limit` characters. The title shrinks first, then the seller question goes."""
+        if self.candidate.deal is not None:
+            return self._deal_html(limit)
         x = self.listing
         head = "\n".join(f"<b>{esc(t)}</b>" if bold else esc(t) for t, bold in self._lines())
         question, eprel = self._extras()
@@ -167,6 +198,30 @@ class Alert:
             parts.append(q)
         parts += tail
         return "\n".join(parts)[:limit]
+
+    def _deal_html(self, limit: int) -> str:
+        """French message for a rated listing: what, price, year, why, where, message for the seller, link."""
+        x, c, d, y = self.listing, self.candidate, self.candidate.deal, self.candidate.year
+        what = f"{(c.classification.brand or '').title()} {TYPE_FR.get(c.classification.type or '', '')}".strip()
+        price = "prix à demander" if x.price_eur is None else "gratuit" if x.price_eur == 0 else f"{x.price_eur:.0f} €"
+        if self.old_price is not None:
+            price += f" (avant {self.old_price:.0f} €)"
+        head = "Baisse de prix" if self.kind == KIND_DROP else d.label_fr()
+        lines = [f"<b>{esc(head)} : {esc(what)}, {esc(price)}</b>",
+                 "Année : " + esc(y.range_label() if y and y.range_known else "inconnue")]
+        if y and y.model_code:
+            lines.append(f"Modèle : {esc(y.model_code)}")
+        lines += [esc(t) for t in d.details_fr() + (c.specs.to_check if c.specs else [])]
+        where = x.location or "lieu inconnu"
+        lines.append(esc(where + (f", {x.distance_km:.0f} km" if x.distance_km is not None else "")))
+        link = f'<a href="{esc(x.url)}">Voir l\'annonce</a>'
+        msg = seller_message(c)
+        ask = f"\nMessage à copier :\n<code>{esc(msg)}</code>" if msg else ""
+        fixed = len("\n".join(lines)) + len(link) + len(ask) + 4
+        if fixed > limit - 20:
+            ask, fixed = "", fixed - len(ask)
+        title = truncate_html_safe(x.title, max(0, min(limit - fixed, 200)))
+        return "\n".join([lines[0], esc(title), *lines[1:]]) + ask + "\n" + link
 
     def text(self) -> str:
         x = self.listing

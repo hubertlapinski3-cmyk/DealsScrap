@@ -151,6 +151,20 @@ class TelegramClient:
             data["offset"] = offset
         return await self.call("getUpdates", data, timeout=timeout_s + 15)
 
+    async def download(self, file_id: str, max_bytes: int = 8_000_000) -> bytes:
+        """A file sent to the bot. The URL holds the token, so errors never carry it."""
+        info = await self.call("getFile", {"file_id": file_id})
+        path = info.get("file_path") if isinstance(info, dict) else None
+        if not isinstance(path, str) or int(info.get("file_size") or 0) > max_bytes:
+            raise TelegramError("getFile: file missing or too large")
+        try:
+            r = await self._client.get(f"{API_BASE}/file/bot{self._token}/{path}")
+        except httpx.HTTPError as e:
+            raise TelegramError(f"file download: network error {type(e).__name__}") from None
+        if r.status_code != 200 or len(r.content) > max_bytes:
+            raise TelegramError(f"file download: HTTP {r.status_code}, {len(r.content)} bytes")
+        return r.content
+
     async def get_me(self) -> dict[str, Any]:
         return await self.call("getMe")
 

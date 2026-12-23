@@ -37,7 +37,19 @@ class PhotoError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class TextBox:
+    """One piece of text on an image; coordinates are fractions of the image width and height."""
+
+    text: str
+    x: float
+    top: float
+    bottom: float
+
+
 class Engine(Protocol):
+    def boxes(self, image: bytes) -> list[TextBox]: ...
+
     def text(self, image: bytes) -> str: ...
 
     def vector(self, image: bytes) -> list[float] | None: ...
@@ -81,6 +93,22 @@ class LocalEngine:
         result, _ = self._ocr(np.asarray(im)[:, :, ::-1])
         return " ".join(str(r[1]) for r in result or [] if float(r[2]) >= 0.6)
 
+    def boxes(self, image: bytes) -> list[TextBox]:
+        """Text with positions, for screenshots. Telegram shrinks photos to 1280 px, so they are enlarged first."""
+        import numpy as np
+
+        im = _open(image)
+        f = min(2.0, 1200 / min(im.size))
+        if f > 1:
+            im = im.resize((round(im.width * f), round(im.height * f)))
+        result, _ = self._ocr(np.asarray(im)[:, :, ::-1])
+        out = []
+        for quad, text, score in result or []:
+            if float(score) >= 0.5:
+                ys = [p[1] / im.height for p in quad]
+                out.append(TextBox(str(text).strip(), min(p[0] for p in quad) / im.width, min(ys), max(ys)))
+        return sorted(out, key=lambda b: (b.top, b.x))
+
     def vector(self, image: bytes) -> list[float] | None:
         if self._clip_failed:
             return None
@@ -110,6 +138,9 @@ def load_engine(cfg: PhotoConfig) -> Engine | None:
 def clean_ocr(text: str) -> str:
     """'Serie2', 'Serie|6' and 'Serrel 6' style readings become 'Serie 6'."""
     t = re.sub(r"\bSer+[il1]e?[|l\s]*([2468])\b", r"Serie \1", text, flags=re.I)
+    # A year read with letters: "202l" or "2O21".
+    t = re.sub(r"\b2[0Oo][0-2Oo][0-9lI|Oo](?![0-9A-Za-z])",
+               lambda m: m[0].translate(str.maketrans("OolI|", "00111")), t)
     return re.sub(r"\s+", " ", t).strip()[:1000]
 
 

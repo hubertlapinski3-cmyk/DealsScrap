@@ -23,6 +23,9 @@ from miele_monitor.year import ModelKnowledge, ModelTable
 log = logging.getLogger(__name__)
 
 HELP = (
+    "Envoie une capture Marketplace, une photo de plaque ou le texte d'une annonce : je réponds avec l'année, "
+    "le prix neuf et la note.\n/deals [lave-linge|seche-linge|lave-vaisselle] : les meilleurs deals\n"
+    "/cherche : chercher maintenant · /pause : arrêter la recherche · /resume : la reprendre\n\n"
     "<b>Commands</b>\n"
     "/status · /last [n] · /test · /help\n"
     "/pause [source|all] · /resume [source|all] · /runnow [source]\n"
@@ -89,7 +92,7 @@ class CommandHandler:
             "/resume": self.cmd_resume, "/last": self.cmd_last, "/maxprice": self.cmd_maxprice,
             "/radius": self.cmd_radius, "/unknown": self.cmd_unknown, "/test": self.cmd_test,
             "/setyear": self.cmd_setyear, "/delyear": self.cmd_delyear, "/models": self.cmd_models,
-            "/rescan": self.cmd_rescan, "/runnow": self.cmd_runnow,
+            "/rescan": self.cmd_rescan, "/runnow": self.cmd_runnow, "/cherche": self.cmd_runnow,
         }.get(cmd)
         if fn is None:
             return f"Unknown command {esc(cmd)}.\n{HELP}"

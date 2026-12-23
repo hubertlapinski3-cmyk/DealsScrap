@@ -54,18 +54,23 @@ def build_photos(cfg: Config, store):  # noqa: ANN001, ANN201
 async def run_service(cfg: Config, table: ModelTable, secrets: Secrets, mode: str) -> int:
     from miele_monitor.monitor import Notifier
     from miele_monitor.notify import TelegramClient
+    from miele_monitor.phone import PhoneAssistant
     from miele_monitor.service import Service
     from miele_monitor.store import Store
+    from miele_monitor.web import App
 
     store = Store(cfg.data_dir / "monitor.db")
     tg = TelegramClient(secrets.bot_token)
     notifier = Notifier(store, cfg, tg, secrets.chat_id, secrets.error_chat_id)
     sources = build_sources(cfg, store)
-    if not sources:
+    if not sources and mode != "service":
         log.error("no source is enabled in config.yaml")
         return 2
+    if not sources:
+        log.info("no source enabled: only the Telegram bot runs")
+    dealer, photos = build_dealer(cfg, store), build_photos(cfg, store)
     svc = Service(cfg, table, store, notifier, sources, tg=tg, chat_id=secrets.chat_id,
-                  dealer=build_dealer(cfg, store), photos=build_photos(cfg, store))
+                  dealer=dealer, photos=photos, phone=PhoneAssistant(App(cfg, table, store, photos, dealer)))
     if mode == "service":
         svc.install_signal_handlers()
         log.info("started: sources=%s", list(sources))

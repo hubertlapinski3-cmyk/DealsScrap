@@ -31,7 +31,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-from miele_monitor.alerts import SELLER_QUESTION, detect_language
+from miele_monitor.alerts import TYPE_FR, seller_message
 from miele_monitor.classify import keyword_type, norm
 from miele_monitor.config import Config
 from miele_monitor.deals import Dealer, load_prices
@@ -48,8 +48,6 @@ SOURCE = "facebook"
 MAX_BODY = 12_000_000
 MAX_LISTINGS = 100
 COOKIE = "dealsscrap"
-TYPE_FR = {"washer": "Lave-linge", "dryer": "Sèche-linge", "washer_dryer": "Lave-linge séchant",
-           "dishwasher": "Lave-vaisselle", "fridge": "Frigo", "freezer": "Congélateur", "wine_cooler": "Cave à vin"}
 OTHER_BRANDS = re.compile(r"\b(samsung|lg|siemens|aeg|whirlpool|beko|electrolux|zanussi|indesit|candy|hoover|haier|"
                           r"bauknecht|neff|hisense|sharp|brandt|ariston|hotpoint|gorenje|smeg|asko|v-?zug|grundig|"
                           r"bluesky|proline|faure|vedette|thomson|valberg|liebherr|exquisit|laden)\b")
@@ -126,14 +124,8 @@ def sticker(c: Candidate, needs_photo: bool = False) -> dict[str, Any]:
         details.append("année estimée par ressemblance avec d'autres photos")
     if risk := _RISK.search(norm(x.text)):
         details.append(f"prudence : « {risk.group(0)} » dans l'annonce")
-    exact = y.range_min is not None and y.range_min == y.range_max
     if rating != "excluded":
-        lang = detect_language(x.text)
-        offer = offer_price(c)
-        if offer:
-            out["question"] = OFFER[lang].format(p=offer) + ("" if exact else YEAR_ASK[lang])
-        elif not exact:
-            out["question"] = SELLER_QUESTION[lang]
+        out["question"] = seller_message(c)
     out |= {"rating": rating, "year": y.range_label(), "label": label, "details": details}
     return out
 
@@ -141,19 +133,7 @@ def sticker(c: Candidate, needs_photo: bool = False) -> dict[str, Any]:
 # Signs of a scam or of a sale without seeing the machine.
 _RISK = re.compile(r"acompte|voorschot|western union|paysafe|carte cadeau|alleen verzend\w*|enkel verzend\w*|"
                    r"livraison uniquement|envoi uniquement|payer d'avance|vooraf betalen|whatsapp")
-OFFER = {"fr": "Bonjour, l'appareil est-il toujours disponible ? Je peux venir le chercher et payer {p} €.",
-         "nl": "Hallo, is het toestel nog beschikbaar? Ik kan het komen ophalen en {p} € betalen."}
-YEAR_ASK = {"fr": " De quelle année date-t-il, et pourriez-vous envoyer une photo de la plaque signalétique ?",
-            "nl": " Van welk bouwjaar is het, en kunt u een foto van het typeplaatje sturen?"}
 NEW_FOR = timedelta(hours=24)
-
-
-def offer_price(c: Candidate) -> int | None:
-    """Opening offer for negotiation: 15 % under the asking price, never above the good-deal limit."""
-    p, d = c.listing.price_eur, c.deal
-    if p is None or p <= 1 or d is None:
-        return None
-    return int(5 * (min(0.85 * p, d.good_up_to or p) // 5)) or None
 
 
 HIDDEN = {"show": False, "needs_photo": False}
@@ -241,6 +221,10 @@ class App:
     def listing_page(self, query: dict[str, list[str]]) -> str:
         want_type = (query.get("type") or [""])[0]
         only_good = (query.get("tout") or [""])[0] != "1"
+        return render_list(self.ranked(want_type, only_good), want_type, only_good, self.cfg)
+
+    def ranked(self, want_type: str = "", only_good: bool = True) -> list[tuple[Candidate, Any]]:
+        """Listings of the last 30 days that meet the requirements, best deals first."""
         rows = []
         for r in self.store.listed(self.now() - timedelta(days=30)):
             if want_type and r["type"] != want_type:
@@ -252,7 +236,7 @@ class App:
             if c.deal and (c.deal.is_good or not only_good):
                 rows.append((c, r))
         rows.sort(key=lambda t: t[0].deal.sort_key)
-        return render_list(rows, want_type, only_good, self.cfg)
+        return rows
 
 
 CSS = """

@@ -37,6 +37,7 @@ alerts:
   heartbeat_time: "09:00"
   unknown_year_mode: instant   # instant | digest | off
   digest_hours: 3
+  max_per_run: 10               # best first; the others stay in /deals
   only_deals: true              # Telegram only for good deals; the list shows everything
 year:
   legacy_codes_too_old: true   # W/T + 4 digits, Novotronic, Softtronic, Navitronic -> too_old (laundry only)

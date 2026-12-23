@@ -26,6 +26,7 @@ from miele_monitor.config import Config
 from miele_monitor.deals import Dealer
 from miele_monitor.monitor import Notifier, RunOutcome, rescan, run_source
 from miele_monitor.notify import TelegramClient, TelegramError, esc
+from miele_monitor.phone import PhoneAssistant
 from miele_monitor.photos import PhotoReader
 from miele_monitor.sources.base import HealthEvent, Source, SourceHealth
 from miele_monitor.store import Store
@@ -72,10 +73,11 @@ class Service:
                  sources: dict[str, Source], *, tg: TelegramClient | None = None, chat_id: str | None = None,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  rng: random.Random | None = None, dealer: Dealer | None = None,
-                 photos: PhotoReader | None = None) -> None:
+                 photos: PhotoReader | None = None, phone: PhoneAssistant | None = None) -> None:
         self.cfg = cfg
         self.dealer = dealer
         self.photos = photos
+        self.phone = phone
         self.table = table
         self.store = store
         self.notifier = notifier
@@ -131,6 +133,8 @@ class Service:
         if seed_only:
             return out
         await self.notifier.deliver(out)
+        if out.seeded and self.phone:  # the first search alerts nothing, so show its best finds at once
+            await self.notifier.send_text(self.phone.deals([]))
         return out
 
     async def _health_event(self, ev: HealthEvent | None) -> None:
@@ -192,6 +196,11 @@ class Service:
         msg = u.get("message") or {}
         chat = (msg.get("chat") or {}).get("id")
         text = msg.get("text")
+        if self.phone and self.tg and self.commands.chat_id and str(chat) == self.commands.chat_id:
+            answer = await self.phone.handle(self.tg, msg)
+            if answer is not None:
+                await self.notifier.send_text(answer)
+                return
         if not isinstance(text, str):
             return
         reply = self.commands.handle(chat, text)

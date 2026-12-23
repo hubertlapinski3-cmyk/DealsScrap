@@ -65,9 +65,23 @@ python scripts/test_alert.py                # two sample alerts
 | `python -m miele_monitor --web` | server for the browser add-on and the sorted list |
 | `python -m miele_monitor --check` | validate config.yaml, models.yaml and .env |
 
-The first run of a source seeds the database silently and sends "seeded N listings".
+The first run of a source stores the current listings, then sends the best deals among them (`/deals`).
 
-Telegram commands (only from TELEGRAM_CHAT_ID): `/status`, `/pause [source|all]`, `/resume [source|all]`,
+### The Telegram bot
+
+After each 2ememain run (about 5 a day) the bot sends every new good deal, best first: photo, price, year range, price
+of the new machine, rating, distance, link and a message to copy for the seller. A listing is sent once, and again only
+when its price drops. `alerts.max_per_run` (10) limits one run; `/deals` shows the rest.
+
+- `/deals [lave-linge|seche-linge|lave-vaisselle]`: the 10 best listings now; `/cherche`: search now.
+- `/pause` and `/resume` stop and restart the search. To remove 2ememain for good, set
+  `sources.tweedehands.enabled: false`; the bot still answers.
+- Facebook: send a screenshot of the search results or of one listing, a photo of the rating plate (price as caption),
+  or the listing text. The bot does not open links and does not search Facebook: Meta's terms forbid automated
+  collection. For new Facebook listings, switch on the alerts of a saved Marketplace search in the Facebook app.
+- Reading images needs `pip install '.[photos]'`. Images are read on your computer and not kept.
+
+All commands (only from TELEGRAM_CHAT_ID): `/status`, `/pause [source|all]`, `/resume [source|all]`,
 `/runnow [source]`, `/last [n]`, `/maxprice <type> <eur>`, `/radius <km>` (also changes the server-side search
 radius), `/unknown instant|digest|off`, `/setyear <MODEL> <year_min> [year_max] [note]`, `/delyear <MODEL>`,
 `/models`, `/rescan`, `/test`, `/help`. Runtime changes are stored in the database and override config.yaml.
@@ -121,6 +135,7 @@ In Telegram, @BotFather → `/revoke` → choose the bot; put the new token in `
 | `filters.max_price_eur` | no limit, the rating decides | `{washer: 900, dryer: 900, washer_dryer: 1200, fridge: 1500, freezer: 900}` |
 | `requirements` | heat pump, built-in, 10 kg, front loading | remove the block |
 | `alerts.only_deals` | true | false: every listing that passes |
+| `alerts.max_per_run` | 10 | 0: no limit |
 | `location.max_distance_km` | 200 | 60 |
 | `sources.tweedehands` | about 5 runs a day | `interval_min: 10`, `jitter_sec: 120` |
 

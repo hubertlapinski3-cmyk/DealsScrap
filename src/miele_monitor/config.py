@@ -94,6 +94,7 @@ class Alerts:
     heartbeat_time: str
     unknown_year_mode: str = "instant"
     digest_hours: float = 3.0
+    max_per_run: int = 0  # 0 = no limit; the rest stays visible with /deals
     only_deals: bool = False  # alert only listings rated as a good deal
 
 
@@ -219,6 +220,7 @@ def parse_config(raw: dict[str, Any]) -> Config:
         heartbeat_time=hb,
         unknown_year_mode=mode,
         digest_hours=_num(a.get("digest_hours", 3), "alerts.digest_hours", 0.25),
+        max_per_run=int(_num(a.get("max_per_run", 0), "alerts.max_per_run", 0)),
         only_deals=_bool(a.get("only_deals", False), "alerts.only_deals"),
     )
 
