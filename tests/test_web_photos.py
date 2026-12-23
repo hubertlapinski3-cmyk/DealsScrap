@@ -58,7 +58,7 @@ def test_parse_price(text, eur):
 def test_stickers(root):
     app = make_app(root)
     good = one(app, card("Machine à laver Bosch WGG244ZMFG"))
-    assert good["show"] and good["rating"] == "good_unconfirmed" and good["year"] == "2019 ou après"
+    assert good["show"] and good["rating"] == "good" and good["year"] == "2019 ou après"
     assert "25 % du neuf (prix neuf 599 €)" in good["details"] and "125 €" in good["question"] and good["new"]
     assert one(app, card("Lave-linge Bosch Maxx", id="22222"))["label"] == "Trop vieux"
     for title in ("Bosch GBH 36 VF-LI", "Schroefmachine", "Lave-linge Samsung"):

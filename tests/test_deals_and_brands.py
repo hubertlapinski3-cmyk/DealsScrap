@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from miele_monitor.config import DealConfig, load_config
-from miele_monitor.deals import FAIR, GOOD, GOOD_UNCONFIRMED, HIGH, NO_PRICE, Dealer, PriceTable, load_prices
+from miele_monitor.deals import FAIR, GOOD, HIGH, NO_PRICE, Dealer, PriceTable, load_prices
 from miele_monitor.models import Listing
 from miele_monitor.pipeline import evaluate, rate
 from miele_monitor.store import Store
@@ -143,7 +143,7 @@ def rating(store, price):
 
 def test_rating_needs_both_conditions():
     s = Store(":memory:")
-    assert rating(s, 300).rating == GOOD_UNCONFIRMED
+    assert rating(s, 400).rating == GOOD and rating(s, 401).rating == HIGH  # new price alone
     for i, p in enumerate([250, 300, 350, 400, 450]):
         add(s, i, p)
     add(s, 90, 10, drop_reason="exclude word: defect")
@@ -151,7 +151,7 @@ def test_rating_needs_both_conditions():
     d = rating(s, 300)
     assert (d.rating, d.comparable_median, d.comparable_count) == (GOOD, 350, 5)
     assert d.details_fr()[0] == "bon prix jusqu'à 350 €"
-    assert not any("jusqu" in t for t in rating(Store(":memory:"), 300).details_fr())
+    assert rating(Store(":memory:"), 300).details_fr()[0] == "bon prix jusqu'à 400 €"
     assert rating(s, 380).rating == FAIR  # under half the new price, but dearer than the others
     assert rating(s, 500).rating == HIGH
     assert rating(s, None).rating == rating(s, 1).rating == NO_PRICE

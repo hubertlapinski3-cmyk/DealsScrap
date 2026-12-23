@@ -23,7 +23,7 @@ requirements:                   # only a clear contradiction drops a listing, th
   dryer_heat_pump_only: true
   dishwasher_built_in_only: true   # 45 and 60 cm both accepted
   front_loading_only: true
-deals:                          # good deal = both: at most this share of the new price, and below the median
+deals:                          # good deal = both: at most this share of the new price, and below the median (new price alone if too few comparables)
   max_pct_of_new: 50
   min_comparables: 5
   comparable_days: 60

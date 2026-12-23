@@ -26,8 +26,7 @@ The add-on button opens the list. Do not open port 8787 to the internet: the con
 
 | Sticker | Meaning |
 |---|---|
-| Bon deal | at most 50 % of the new price and below the median of at least 5 comparable listings |
-| Bon deal à confirmer | at most 50 % of the new price, too few comparable listings yet |
+| Bon deal | at most 50 % of the new price and below the median of comparable listings; with fewer than 5 of those, the new price alone decides |
 | Prix correct | only one of the two conditions |
 | Trop cher | neither condition |
 

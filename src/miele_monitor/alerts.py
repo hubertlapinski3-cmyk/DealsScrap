@@ -130,7 +130,7 @@ class Alert:
             t = f"{d.pct_of_new:.0f}% of the {kind}"
             t += (f", median of {d.comparable_count} similar listings € {d.comparable_median:.0f}"
                   if d.comparable_median is not None else f", only {d.comparable_count} similar listings")
-            lines.insert(3, ({"good": "Good deal: ", "good_unconfirmed": "Possible good deal: "}.get(d.rating, "") + t, False))
+            lines.insert(3, (("Good deal: " if d.is_good else "") + t, False))
         if c.specs and c.specs.to_check:
             lines.append(("To check: " + ", ".join(c.specs.to_check), False))
         return lines

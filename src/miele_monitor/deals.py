@@ -1,7 +1,8 @@
 """Deal rating: asking price against the price new in Belgian shops and against comparable listings.
 
 A good deal meets both conditions: at most deals.max_pct_of_new of the new price, and cheaper than the
-median of comparable listings (same brand and type, not excluded, seen recently).
+median of comparable listings (same brand and type, not excluded, seen recently). With fewer than
+deals.min_comparables comparable listings, the new price alone decides.
 
 New price: the lowest shop price for the exact model when prices.csv has it. Most second-hand models are no
 longer sold, so otherwise the median of the lowest shop prices of the same brand and type is used and the
@@ -21,10 +22,10 @@ from miele_monitor.config import DealConfig
 from miele_monitor.specs import is_built_in
 from miele_monitor.store import Store
 
-GOOD, GOOD_UNCONFIRMED, FAIR, HIGH, NO_PRICE = "good", "good_unconfirmed", "fair", "high", "no_price"
-RATING_FR = {GOOD: "Bon deal", GOOD_UNCONFIRMED: "Bon deal à confirmer", FAIR: "Prix correct", HIGH: "Trop cher",
+GOOD, FAIR, HIGH, NO_PRICE = "good", "fair", "high", "no_price"
+RATING_FR = {GOOD: "Bon deal", FAIR: "Prix correct", HIGH: "Trop cher",
              NO_PRICE: "Prix inconnu"}
-RATING_ORDER = {GOOD: 0, GOOD_UNCONFIRMED: 1, FAIR: 2, HIGH: 3, NO_PRICE: 4}
+RATING_ORDER = {GOOD: 0, FAIR: 1, HIGH: 2, NO_PRICE: 3}
 SUSPICIOUS_PCT = 10.0
 
 
@@ -105,7 +106,7 @@ class Deal:
 
     @property
     def is_good(self) -> bool:
-        return self.rating in (GOOD, GOOD_UNCONFIRMED)
+        return self.rating == GOOD
 
     @property
     def sort_key(self) -> tuple[int, float]:
@@ -116,7 +117,7 @@ class Deal:
 
     def details_fr(self) -> list[str]:
         out = []
-        if self.good_up_to is not None and self.comparable_median is not None:  # half of new alone is too generous
+        if self.good_up_to is not None:
             out.append(f"bon prix jusqu'à {self.good_up_to:.0f} €")
         if self.new and self.pct_of_new is not None:
             kind = f"prix neuf {self.new.eur:.0f} €" if self.new.exact else f"modèle neuf équivalent {self.new.eur:.0f} €"
@@ -124,7 +125,7 @@ class Deal:
         if self.comparable_median is not None:
             out.append(f"annonces similaires : {self.comparable_median:.0f} € en médiane ({self.comparable_count})")
         elif self.rating != NO_PRICE:
-            out.append(f"pas assez d'annonces similaires ({self.comparable_count})")
+            out.append(f"noté sur le prix neuf seul, {self.comparable_count} annonce(s) similaire(s)")
         if self.suspicious:
             out.append("prix très bas : vérifier que la machine fonctionne")
         return out
@@ -148,7 +149,7 @@ class Dealer:
         pct = 100.0 * price / new.eur if new else None
         cheap_vs_new = pct is not None and pct <= self.cfg.max_pct_of_new
         if med is None:
-            rating = GOOD_UNCONFIRMED if cheap_vs_new else HIGH
+            rating = GOOD if cheap_vs_new else HIGH  # too few similar listings: the new price alone decides
         elif cheap_vs_new and price < med:
             rating = GOOD
         else:

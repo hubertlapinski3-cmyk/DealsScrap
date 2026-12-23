@@ -265,7 +265,7 @@ article{background:var(--card);border:1px solid var(--line);border-radius:8px;pa
 article a{color:inherit;font-weight:600}.top{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
 .price{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}.mut{color:var(--mut);font-size:.9rem}
 .tag{border-radius:4px;padding:.05rem .5rem;font-size:.85rem;font-weight:600;color:#fff;background:#59635e}
-.good{background:#1c7a43}.good_unconfirmed{background:#2b6a86}.fair{background:#8a6410}.high{background:#a33a2c}
+.good{background:#1c7a43}.fair{background:#8a6410}.high{background:#a33a2c}
 """
 
 
