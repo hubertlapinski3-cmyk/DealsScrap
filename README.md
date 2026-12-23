@@ -1,5 +1,7 @@
 # DealsScrap: Bosch and Miele deals
 
+**Installation sur Linux, pas à pas en français : [INSTALLATION.md](INSTALLATION.md)**
+
 Finds second-hand Bosch and Miele washers, heat pump dryers and built-in dishwashers built 2018 or later:
 
 - a monitor checks 2ememain.be (2dehands.be) about 5 times a day and alerts via Telegram;
@@ -44,6 +46,8 @@ slow requests, but running it is your own decision; the site's saved searches wi
 alternative it offers itself.
 
 ## Setup
+
+On Linux, `./install.sh` does all of this and starts the bot at boot ([guide in French](INSTALLATION.md)). By hand:
 
 ```bash
 git clone https://github.com/hubertlapinski3-cmyk/DealsScrap.git && cd DealsScrap

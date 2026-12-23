@@ -4,5 +4,7 @@ fb_profile/
 __pycache__/
 *.log
 .venv/
+.tools/
+.env.tmp
 *.egg-info/
 .pytest_cache/
